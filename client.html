@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Refine Soccer — Book</title>
+<meta name="theme-color" content="#0A0B0D">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0A0B0D;--ink2:#4b5565;--line:#e6e9f0;--blue:#2E7DFF;--blued:#1b5fd0;--bg:#f4f6fa;--card:#fff;--red:#e3524b;--green:#16a34a}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:'Anton',sans-serif;font-weight:400;letter-spacing:.01em;margin:0}
+button{font-family:inherit;cursor:pointer}
+input,select{font-family:inherit;font-size:16px;width:100%;padding:12px 13px;border:1px solid #d9dee8;border-radius:11px;background:#fff;color:var(--ink);outline:none}
+input:focus,select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(46,125,255,.14)}
+.wrap{max-width:620px;margin:0 auto;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:12px 18px;border-radius:11px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:700;font-size:15px}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.block{width:100%}
+.btn:disabled{opacity:.55}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 6px 20px rgba(10,11,13,.04)}
+.hero{background:#0A0B0D;color:#fff;border-radius:16px;padding:18px 20px;display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.hero .logo{height:38px;border-radius:8px}
+.hero .word{font-family:'Anton';font-size:22px;color:#fff}
+.hero .word b{color:var(--blue);font-weight:400}
+.muted{color:var(--ink2);font-size:13px}
+.field{margin-bottom:13px}
+.field label{display:block;font-weight:700;font-size:13px;margin-bottom:5px}
+.tabbar{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:12px;-webkit-overflow-scrolling:touch}
+.tabbar button{flex:0 0 auto;min-height:44px;padding:9px 16px;border-radius:22px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:14px;color:var(--ink2)}
+.tabbar button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip{display:inline-flex;flex:0 0 auto;padding:8px 13px;border-radius:20px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.row{display:flex;gap:7px;overflow-x:auto;padding-bottom:8px;-webkit-overflow-scrolling:touch}
+.cls{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--line);border-radius:13px;margin-bottom:10px;background:#fff}
+.cls .t{font-weight:800;font-size:15px;min-width:64px}
+.cls .info{flex:1;min-width:0}
+.cls .nm{font-weight:700;font-size:15px}
+.cls .sub{color:var(--ink2);font-size:13px}
+.cls .spots{font-size:12px;font-weight:700;margin-top:2px}
+.date-h{font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);margin:16px 0 8px}
+.pill{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:700}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.ava{width:38px;height:38px;border-radius:50%;background:#1a1f2b;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.err{background:#fdecec;border:1px solid #f5c2c0;color:#b4231d;border-radius:11px;padding:11px 13px;font-size:14px;margin:10px 0}
+.ok{background:#eafbf0;border:1px solid #9fe3bb;color:#15803d;border-radius:11px;padding:11px 13px;font-size:14px;margin:10px 0}
+.center{text-align:center}
+.link{color:var(--blue);font-weight:700;cursor:pointer}
+.ph{color:var(--ink2);text-align:center;padding:26px 10px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0A0B0D;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:100;max-width:90%}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="ph">Loading…</div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL="https://gmuafxuyxipxmxnzehfx.supabase.co";
+const SB_KEY="sb_publishable_l84zXcxyOxMK8P4bQ9FKpA_crtfqHKP";
+const app=document.getElementById('app');
+let sb=null, ME=null, CLIENT=null, FAMILY=[], PASSES=[], CLASSES=[], state={tab:'book',day:'',age:'',loc:'',bookingFor:null};
+
+const esc=s=>(s==null?'':String(s)).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const pad=n=>String(n).padStart(2,'0');
+const toISO=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+const parseISO=s=>{const[Y,M,D]=String(s).split('-').map(Number);return new Date(Y,(M||1)-1,D||1);};
+function t12(hhmm){if(!hhmm)return'';let[h,m]=String(hhmm).slice(0,5).split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+pad(m||0)+' '+ap;}
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3200);}
+const nameOf=c=>((c&&(c.first_name||'')+' '+(c&&c.last_name||'')).trim())||(c&&c.email)||'Athlete';
+const initOf=c=>{const n=nameOf(c).trim().split(/\s+/);return((n[0]||'')[0]||'')+((n[1]||'')[0]||'')||'?';};
+
+/* ---------- boot ---------- */
+(async function boot(){
+  if(!(window.supabase&&window.supabase.createClient)){
+    await new Promise(r=>{const s=document.createElement('script');s.src='https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js';s.onload=r;s.onerror=r;document.head.appendChild(s);});
+  }
+  if(!(window.supabase&&window.supabase.createClient)){app.innerHTML='<div class="card center"><h2>Can’t connect</h2><p class="muted">Please check your connection and reload.</p><button class="btn primary block" onclick="location.reload()">Retry</button></div>';return;}
+  sb=window.supabase.createClient(SB_URL,SB_KEY);
+  const {data:{session}}=await sb.auth.getSession();
+  if(session){await afterLogin();}else{renderAuth();}
+})();
+
+/* ---------- auth ---------- */
+let AUTH_MODE='signin';
+function renderAuth(msg,isErr){
+  const signup=AUTH_MODE==='signup';
+  app.innerHTML=`
+    <div class="hero"><img src="logo.png" class="logo" alt="Refine" onerror="this.outerHTML='<span class=&quot;word&quot;>REFINE<b>.</b></span>'"><div><div style="font-family:Anton;font-size:18px">${signup?'Create your account':'Welcome back'}</div><div class="muted" style="color:#aeb6c4">${signup?'Set up to book sessions & manage your family':'Sign in to book sessions'}</div></div></div>
+    <div class="card">
+      <form id="f" autocomplete="on">
+      ${signup?`<div class="field"><label for="fn">First name</label><input id="fn" autocomplete="given-name"></div>
+      <div class="field"><label for="ln">Last name</label><input id="ln" autocomplete="family-name"></div>
+      <div class="field"><label for="ph">Mobile phone</label><input id="ph" type="tel" autocomplete="tel" placeholder="(913) 555-0123"></div>`:''}
+      <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="${signup?'email':'username'}" placeholder="you@email.com"></div>
+      <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="${signup?'new-password':'current-password'}" placeholder="${signup?'Create a password (min 6)':''}"></div>
+      ${msg?`<div class="${isErr?'err':'ok'}">${esc(msg)}</div>`:''}
+      <button class="btn primary block" type="submit" style="margin-top:4px">${signup?'Create account & continue':'Sign in'}</button>
+      </form>
+      ${signup?'':`<div class="center" style="margin-top:12px"><span class="link" onclick="forgot()">Forgot password?</span></div>`}
+      <div class="center muted" style="margin-top:14px">${signup?`Already have an account? <span class="link" onclick="setMode('signin')">Sign in</span>`:`New to Refine? <span class="link" onclick="setMode('signup')">Create an account</span>`}</div>
+    </div>`;
+  document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();signup?doSignup():doSignin();});
+}
+function setMode(m){AUTH_MODE=m;renderAuth();}
+const val=id=>{const e=document.getElementById(id);return e?e.value.trim():'';};
+async function doSignin(){
+  const em=val('em').toLowerCase(),pw=document.getElementById('pw').value||'';
+  if(!em||!pw)return renderAuth('Enter your email and password.',true);
+  const{error}=await sb.auth.signInWithPassword({email:em,password:pw});
+  if(error)return renderAuth(error.message,true);
+  await afterLogin();
+}
+async function doSignup(){
+  const fn=val('fn'),ln=val('ln'),ph=val('ph'),em=val('em').toLowerCase(),pw=document.getElementById('pw').value||'';
+  if(!fn||!em||!pw)return renderAuth('Enter your name, email and a password.',true);
+  if(pw.length<6)return renderAuth('Password must be at least 6 characters.',true);
+  const{data,error}=await sb.auth.signUp({email:em,password:pw});
+  if(error)return renderAuth(error.message,true);
+  try{sessionStorage.setItem('refine_signup',JSON.stringify({fn,ln,ph,em}));}catch(e){}
+  if(!data.session){AUTH_MODE='signin';return renderAuth('Account created! Check your email to confirm, then sign in.');}
+  await afterLogin();
+}
+async function forgot(){
+  const em=val('em').toLowerCase();if(!em)return renderAuth('Enter your email above first, then tap “Forgot password?”',true);
+  try{await sb.auth.resetPasswordForEmail(em,{redirectTo:location.href});}catch(e){}
+  renderAuth('If an account exists for '+em+', a reset link is on its way.');
+}
+async function signOut(){await sb.auth.signOut();location.reload();}
+
+/* ---------- after login: ensure client record ---------- */
+async function afterLogin(){
+  app.innerHTML='<div class="ph">Setting up your account…</div>';
+  const{data:{user}}=await sb.auth.getUser();ME={id:user.id,email:(user.email||'').toLowerCase()};
+  let sx=null;try{sx=JSON.parse(sessionStorage.getItem('refine_signup')||'null');}catch(e){}
+  const likeEm=ME.email.replace(/[%_]/g,'\\$&');
+  // SPEED: find the client record, classes and passes all at once (one round-trip, not three).
+  let c=null;
+  await Promise.all([
+    sb.from('clients').select('*').ilike('email',likeEm).limit(1).then(r=>{c=(r.data||[])[0]||null;},()=>{}),
+    sb.from('classes').select('*').then(r=>{CLASSES=r.data||[];},()=>{CLASSES=[];}),
+    sb.from('passes').select('*').eq('email',ME.email).gt('credits_remaining',0).then(r=>{PASSES=r.data||[];},()=>{PASSES=[];})
+  ]);
+  if(!c){ // no record yet — create it (the DB trigger normally handles this)
+    const payload={email:ME.email,client_type:'Prospect'};
+    if(sx&&sx.em===ME.email){payload.first_name=sx.fn||'';payload.last_name=sx.ln||'';payload.phone=sx.ph||'';}
+    try{const r=await sb.from('clients').insert(payload).select('*').single();c=r.data;}catch(e){}
+    if(!c){try{const r=await sb.from('clients').select('*').ilike('email',likeEm).limit(1);c=(r.data||[])[0]||null;}catch(e){}}
+  }
+  CLIENT=c||{id:null,email:ME.email,first_name:(sx&&sx.fn)||'',last_name:(sx&&sx.ln)||'',phone:(sx&&sx.ph)||'',client_type:'Prospect',_noRecord:true};
+  try{sessionStorage.removeItem('refine_signup');}catch(e){}
+  if(!state.bookingFor)state.bookingFor=CLIENT.id;
+  // family members (needs the client id; one quick query)
+  const parentId=CLIENT.parent_id||CLIENT.id;
+  if(CLIENT.id){try{const r=await sb.from('clients').select('*').or('id.eq.'+parentId+',parent_id.eq.'+parentId);FAMILY=r.data||[];}catch(e){FAMILY=[CLIENT];}}
+  else FAMILY=[CLIENT];
+  render();
+}
+
+/* ---------- schedule helpers ---------- */
+// classes table is a weekly template keyed by day_of_week (0=Sun..6=Sat)
+function classesOn(dateISO){
+  const w=parseISO(dateISO).getDay();
+  return CLASSES.filter(c=>Number(c.day_of_week)===w).map(c=>({
+    id:'dbc'+c.id,name:c.name,coach:c.coach||'',start:(c.start_time||'').slice(0,5),end:(c.end_time||'').slice(0,5),
+    cap:c.capacity||8,loc:c.location||'',dateISO
+  })).sort((a,b)=>a.start.localeCompare(b.start));
+}
+function ageBand(name){const ms=[...String(name||'').matchAll(/u\s?(\d{1,2})/gi)].map(m=>+m[1]);if(!ms.length)return null;if(Math.min(...ms)>=13)return'older';if(Math.max(...ms)<=12)return'younger';return null;}
+
+/* ---------- render ---------- */
+function render(){
+  app.innerHTML=`
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:10px"><span style="font-family:Anton;font-size:22px;color:var(--ink);letter-spacing:.01em">REFINE<span style="color:var(--blue)">.</span></span></div>
+      <div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><div class="muted" style="font-size:11px">Signed in</div><div style="font-weight:700;font-size:14px">${esc(nameOf(CLIENT))}</div></div><div class="ava">${esc(initOf(CLIENT))}</div><button class="btn" style="min-height:40px;padding:8px 12px" onclick="signOut()">Sign out</button></div>
+    </div>
+    ${CLIENT._noRecord?`<div class="err">We couldn’t finish setting up your profile. You can still browse — if booking doesn’t work, please contact us at (913) 214-2860.</div>`:''}
+    <div class="tabbar">
+      <button class="${state.tab==='book'?'on':''}" onclick="go('book')">Book a Class</button>
+      <button class="${state.tab==='account'?'on':''}" onclick="go('account')">My Account</button>
+      <button class="${state.tab==='family'?'on':''}" onclick="go('family')">Family</button>
+    </div>
+    <div id="body"></div>`;
+  if(state.tab==='book')renderBook();
+  else if(state.tab==='account')renderAccount();
+  else renderFamily();
+}
+function go(t){state.tab=t;render();}
+
+async function renderBook(){
+  const body=document.getElementById('body');
+  const credits=PASSES.reduce((a,p)=>a+(p.credits_remaining||0),0);
+  // gather next 14 days
+  const days=state.day?[parseISO(state.day)]:Array.from({length:14},(_,i)=>addDays(new Date(),i));
+  let all=[];days.forEach(d=>classesOn(toISO(d)).forEach(e=>all.push(e)));
+  if(!CLASSES.length){body.innerHTML='<div class="card ph">No classes are posted yet. Please check back soon, or contact us to book.</div>';return;}
+  // filters
+  const locs=[...new Set(all.map(e=>(e.loc.split(' - ')[0]||'').trim()).filter(Boolean))];
+  const ages=[...new Set(all.map(e=>ageBand(e.name)).filter(Boolean))];
+  let html=`<div class="card" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:22px">🎟️</div><div style="flex:1;min-width:130px"><strong style="font-size:16px">${credits}</strong> session${credits===1?'':'s'} of credit${credits?'':' — buy a pass to book'}</div>${credits?'':'<button class="btn primary" style="min-height:40px" onclick="toast(\'Passes are available at the front desk or on WellnessLiving.\')">Get a pass</button>'}</div>`;
+  // who for
+  if(FAMILY.length>1){
+    html+=`<div class="muted" style="margin:2px 0 5px">Who's this for?</div><div class="row" style="margin-bottom:8px">${FAMILY.map(m=>`<span class="chip ${state.bookingFor===m.id?'on':''}" onclick="state.bookingFor='${m.id}';render()">${esc(nameOf(m))}</span>`).join('')}</div>`;
+  }
+  if(ages.length>1||locs.length>1){
+    html+=`<div class="row" style="margin-bottom:8px">`+
+      `<span class="chip ${!state.age&&!state.loc?'on':''}" onclick="state.age='';state.loc='';render()">All</span>`+
+      (ages.includes('younger')?`<span class="chip ${state.age==='younger'?'on':''}" onclick="state.age='younger';render()">U8–U12</span>`:'')+
+      (ages.includes('older')?`<span class="chip ${state.age==='older'?'on':''}" onclick="state.age='older';render()">U13–U18</span>`:'')+
+      locs.map(l=>`<span class="chip ${state.loc===l?'on':''}" onclick="state.loc='${esc(l)}';render()">${esc(l)}</span>`).join('')+
+      `</div>`;
+  }
+  // Only show the rows that pass the current filters, so we don't do work for hidden classes.
+  const visible=all.filter(e=>!(state.loc&&(e.loc.split(' - ')[0]||'').trim()!==state.loc)&&!(state.age&&ageBand(e.name)&&ageBand(e.name)!==state.age));
+  // SPEED: my bookings (one query) + spot counts for all visible classes IN PARALLEL (not one-by-one).
+  let mine={},counts={};
+  await Promise.all([
+    (async()=>{try{const r=await sb.from('bookings').select('class_id,class_date,status').eq('client_id',state.bookingFor);(r.data||[]).forEach(b=>{if(b.status!=='Cancelled')mine[b.class_id+'|'+b.class_date]=1;});}catch(e){}})(),
+    ...[...new Set(visible.map(e=>e.id+'|'+e.dateISO))].map(async k=>{const i=k.indexOf('|');const cid=k.slice(0,i),dt=k.slice(i+1);try{const{data}=await sb.rpc('booked_count',{p_class_id:cid,p_date:dt});counts[k]=typeof data==='number'?data:0;}catch(_){counts[k]=0;}})
+  ]);
+  // render grouped by date
+  let lastDate='',out='';
+  for(const e of visible){
+    if(e.dateISO!==lastDate){const d=parseISO(e.dateISO);out+=`<div class="date-h">${d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div>`;lastDate=e.dateISO;}
+    const spots=Math.max(0,e.cap-(counts[e.id+'|'+e.dateISO]||0));
+    const isMine=mine[e.id+'|'+e.dateISO];const full=spots<=0;
+    out+=`<div class="cls">
+      <div class="t">${t12(e.start)}</div>
+      <div class="info"><div class="nm">${esc(e.name)}</div><div class="sub">${esc(e.coach||'')}${e.coach?' • ':''}${esc(e.loc.split(' - ')[0]||'')}</div>
+        <div class="spots" style="color:${isMine?'var(--green)':(full?'var(--red)':(spots<=2?'#c47f00':'var(--blue)'))}">${isMine?'Booked ✓':(full?'Class full':spots+' spot'+(spots===1?'':'s')+' left')}</div></div>
+      ${isMine?`<button class="btn" onclick="cancelBooking('${e.id}','${e.dateISO}')">Cancel</button>`:`<button class="btn primary" ${full?'disabled':''} onclick="book('${e.id}','${e.dateISO}','${esc(e.name)}')">Book</button>`}
+    </div>`;
+  }
+  body.innerHTML=html+(out||'<div class="ph">No classes match these filters.</div>');
+}
+
+async function book(classId,dateISO,name){
+  if(!CLIENT.id){toast('Your profile isn’t set up yet — please contact us.');return;}
+  const who=FAMILY.find(m=>m.id===state.bookingFor)||CLIENT;
+  const pass=PASSES.find(p=>(p.credits_remaining||0)>0);
+  // duplicate guard
+  try{const r=await sb.from('bookings').select('id').eq('class_id',classId).eq('class_date',dateISO).eq('client_id',who.id).neq('status','Cancelled').limit(1);if((r.data||[]).length){toast('Already booked.');return;}}catch(e){}
+  const ins=await sb.from('bookings').insert({class_id:classId,class_date:dateISO,class_name:name,client_id:who.id,client_name:nameOf(who),pass_id:pass?pass.id:null,status:'Booked'});
+  if(ins.error){toast('Couldn’t book: '+ins.error.message);return;}
+  if(pass){try{await sb.from('passes').update({credits_remaining:Math.max(0,(pass.credits_remaining||0)-1)}).eq('id',pass.id);pass.credits_remaining--;}catch(e){}}
+  toast('Booked '+name+' for '+nameOf(who)+'!');
+  render();
+}
+async function cancelBooking(classId,dateISO){
+  const who=state.bookingFor;
+  try{const r=await sb.from('bookings').select('id,pass_id').eq('class_id',classId).eq('class_date',dateISO).eq('client_id',who).neq('status','Cancelled').limit(1);const b=(r.data||[])[0];if(!b)return;
+    await sb.from('bookings').update({status:'Cancelled'}).eq('id',b.id);
+    if(b.pass_id){const p=PASSES.find(x=>x.id===b.pass_id);if(p){await sb.from('passes').update({credits_remaining:(p.credits_remaining||0)+1}).eq('id',p.id);p.credits_remaining++;}}
+    toast('Booking cancelled.');render();
+  }catch(e){toast('Couldn’t cancel.');}
+}
+
+async function renderAccount(){
+  const body=document.getElementById('body');
+  body.innerHTML='<div class="ph">Loading…</div>';
+  // upcoming bookings across family
+  const ids=FAMILY.map(m=>m.id).filter(Boolean);
+  let bks=[];try{if(ids.length){const r=await sb.from('bookings').select('*').in('client_id',ids).gte('class_date',toISO(new Date())).neq('status','Cancelled').order('class_date');bks=r.data||[];}}catch(e){}
+  const credits=PASSES.reduce((a,p)=>a+(p.credits_remaining||0),0);
+  body.innerHTML=`
+    <div class="card"><h3 style="font-size:16px;margin-bottom:8px">My Passes</h3>
+      ${PASSES.length?PASSES.map(p=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(p.purchase_option||p.type||'Pass')}</span><strong>${p.credits_remaining} left</strong></div>`).join(''):`<div class="muted">No passes yet. ${credits?'':'Buy a pass to start booking.'}</div>`}
+    </div>
+    <div class="card"><h3 style="font-size:16px;margin-bottom:8px">Upcoming Sessions</h3>
+      ${bks.length?bks.map(b=>`<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)"><div style="font-weight:800;min-width:92px">${parseISO(b.class_date).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</div><div style="flex:1"><div style="font-weight:700">${esc(b.class_name||'Class')}</div><div class="muted">${esc(b.client_name||'')}</div></div><button class="btn" style="min-height:38px;padding:7px 11px" onclick="cancelBooking('${b.class_id}','${b.class_date}')">Cancel</button></div>`).join(''):'<div class="muted">No upcoming sessions. Book one from the Book tab!</div>'}
+    </div>
+    <div class="card"><h3 style="font-size:16px;margin-bottom:10px">Profile</h3>
+      <div class="field"><label>First name</label><input id="p_fn" value="${esc(CLIENT.first_name||'')}"></div>
+      <div class="field"><label>Last name</label><input id="p_ln" value="${esc(CLIENT.last_name||'')}"></div>
+      <div class="field"><label>Mobile phone</label><input id="p_ph" type="tel" value="${esc(CLIENT.phone||'')}"></div>
+      <div class="field"><label>Email</label><input value="${esc(CLIENT.email||'')}" disabled></div>
+      <button class="btn primary block" onclick="saveProfile()">Save</button>
+    </div>`;
+}
+async function saveProfile(){
+  if(!CLIENT.id){toast('Profile not ready yet.');return;}
+  const fn=val('p_fn'),ln=val('p_ln'),ph=val('p_ph');
+  const r=await sb.from('clients').update({first_name:fn,last_name:ln,phone:ph}).eq('id',CLIENT.id);
+  if(r.error){toast('Couldn’t save: '+r.error.message);return;}
+  CLIENT.first_name=fn;CLIENT.last_name=ln;CLIENT.phone=ph;toast('Saved.');render();
+}
+
+function renderFamily(){
+  const body=document.getElementById('body');
+  body.innerHTML=`
+    <div class="card"><h3 style="font-size:16px;margin-bottom:10px">Family on your account</h3>
+      ${FAMILY.map(m=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)"><div><div style="font-weight:700">${esc(nameOf(m))}${m.id===CLIENT.id?' <span class="pill" style="background:#eef2fe;color:var(--blued)">You</span>':''}</div><div class="muted">${esc(m.relationship||m.client_type||'')}</div></div></div>`).join('')}
+    </div>
+    <div class="card"><h3 style="font-size:16px;margin-bottom:10px">Add a child / family member</h3>
+      <div class="field"><label>First name</label><input id="fam_fn"></div>
+      <div class="field"><label>Last name</label><input id="fam_ln"></div>
+      <div class="field"><label>Relationship</label><input id="fam_rel" placeholder="Son / Daughter"></div>
+      <button class="btn primary block" onclick="addFamily()">Add family member</button>
+    </div>`;
+}
+async function addFamily(){
+  if(!CLIENT.id){toast('Your profile isn’t set up yet.');return;}
+  const fn=val('fam_fn'),ln=val('fam_ln'),rel=val('fam_rel');
+  if(!fn){toast('Enter a first name.');return;}
+  const r=await sb.from('clients').insert({first_name:fn,last_name:ln,relationship:rel,email:CLIENT.email,phone:CLIENT.phone||'',parent_id:CLIENT.id,client_type:'Family Member'}).select('*').single();
+  if(r.error){toast('Couldn’t add: '+r.error.message);return;}
+  FAMILY.push(r.data);toast(fn+' added.');render();
+}
+</script>
+</body>
+</html>

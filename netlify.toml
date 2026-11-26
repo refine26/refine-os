@@ -1,0 +1,43 @@
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+# These env vars are intentionally public (they appear in the client app by design),
+# so exclude them from Netlify's secret scanner. The real secrets (service role,
+# VAPID private, Twilio token, Resend key) are NOT in the bundle and stay scanned.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "SUPABASE_URL,VAPID_PUBLIC,GOOGLE_REVIEW_URL,APP_URL,EMAIL_FROM"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Always revalidate the app shell + service worker so a new deploy takes effect on the next
+# refresh instead of serving a stale cached copy. (Icons/images can still cache normally.)
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+
+# Daily automated membership billing (runs 9am UTC)
+[functions."charge-memberships"]
+  schedule = "0 9 * * *"
+
+# Nightly post-session review requests (runs 1am UTC)
+[functions."review-requests"]
+  schedule = "0 1 * * *"
+
+# Re-engagement nudges — expiring passes & low credits (runs 3pm UTC daily)
+[functions."nudges"]
+  schedule = "0 15 * * *"
+
+# Weekly owner business summary email (Mondays 1pm UTC ≈ 8am ET)
+[functions."weekly-summary"]
+  schedule = "0 13 * * 1"
