@@ -1,8 +1,12 @@
 // Live calendar subscription feed (.ics). Subscribe in Google/Apple/Outlook with:
 //   webcal://YOURSITE/.netlify/functions/calendar-feed?c=<clientId>     (a client's booked sessions)
-//   webcal://YOURSITE/.netlify/functions/calendar-feed?coach=<coachId>  (a coach's schedule)
-// Needs env: SUPABASE_URL, SUPABASE_SERVICE_ROLE. The id acts as a secret (random UUID), like
+//   webcal://YOURSITE/.netlify/functions/calendar-feed?coach=<coaches.id>&token=<secret>  (a coach's schedule)
+// Needs env: SUPABASE_URL, SUPABASE_SERVICE_ROLE. The client id acts as a secret (random UUID), like
 // WellnessLiving/Google private iCal links.
+// SECURITY (audit 2026-11-28, SEC2): coach feeds list client names, so they now REQUIRE ?coach=<coaches.id>
+// plus that coach's secret ?token= from public.rb_coach_calendar_tokens (service-role only). The token
+// is compared in constant time. The old ?coachName=<name> links get 401. Staff get the new URLs from
+// public.rb_coach_calendar_urls(); a coach gets their own from rb_coach_calendar_url().
 const SB = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE;
 
@@ -24,6 +28,18 @@ function vevent({uid,start,end,summary,location,rrule}){
     'END:VEVENT'].filter(Boolean).join('\r\n');
 }
 const DOW=['SU','MO','TU','WE','TH','FR','SA'];
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+const COACH_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DENY = { statusCode:401, headers:{ 'Content-Type':'text/plain', 'Cache-Control':'no-store' },
+  body:'This calendar link is missing its token or is no longer valid. Ask Refine staff for a new link.' };
+// Constant-time compare: hash both sides so neither length nor content leaks through timing.
+function tokenMatches(given, stored){
+  const crypto = require('crypto');
+  if (typeof given !== 'string' || typeof stored !== 'string' || !stored) return false;
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(stored).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 exports.handler = async (event) => {
   if(!SB||!KEY) return { statusCode:200, headers:{'Content-Type':'text/calendar'}, body:'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR' };
@@ -49,9 +65,13 @@ exports.handler = async (event) => {
       aps.forEach(a => events.push(vevent({ uid:'ap'+a.id, start:dt(a.date,a.start_time), end:dt(a.date,a.end_time||a.start_time),
         summary:(a.lesson_type==='private_gk'?'Goalkeeper':'Private')+' Lesson'+(a.coach?' — '+a.coach:''), location:a.location })));
     } else if (q.coach || q.coachName) {
-      let name = q.coachName ? decodeURIComponent(q.coachName) : null;
-      if (!name && q.coach) { const crow = (await sb(`coaches?id=eq.${q.coach}&select=name`))[0]; name = crow && crow.name; }
-      if(!name) return { statusCode:404, body:'Not found' };
+      // Token + coaches.id first: refuse before any calendar data is read. ?coachName= alone is retired.
+      if (!q.coach || !COACH_ID_RE.test(String(q.coach)) || !q.token || !TOKEN_RE.test(String(q.token))) return DENY;
+      const trow = (await sb(`rb_coach_calendar_tokens?coach_id=eq.${q.coach}&select=token`))[0];
+      if (!trow || !tokenMatches(String(q.token), String(trow.token||''))) return DENY;
+      const crow = (await sb(`coaches?id=eq.${q.coach}&select=name`))[0];
+      const name = crow && String(crow.name||'').trim();
+      if(!name) return DENY;
       calName = name+' — Refine';
       // recurring weekly classes this coach teaches
       classes.filter(c => String(c.coach||'').split(',').map(s=>s.trim()).includes(name)).forEach(c => {
@@ -66,11 +86,11 @@ exports.handler = async (event) => {
       aps.forEach(a => events.push(vevent({ uid:'ap'+a.id, start:dt(a.date,a.start_time), end:dt(a.date,a.end_time||a.start_time),
         summary:(a.lesson_type==='private_gk'?'GK':'Private')+' — '+(a.client_name||''), location:a.location })));
     } else {
-      return { statusCode:400, body:'Provide ?c=<clientId> or ?coach=<coachId>' };
+      return { statusCode:400, body:'Provide ?c=<clientId> or ?coach=<coachId>&token=<secret>' };
     }
-  } catch(e) { /* fall through with whatever we have */ }
+  } catch(e) { if (q.coach || q.coachName) return DENY; /* client feed: fall through with whatever we have */ }
 
   const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Refine Soccer//EN','CALSCALE:GREGORIAN',
     'X-WR-CALNAME:'+calName, ...events, 'END:VCALENDAR'].join('\r\n');
-  return { statusCode:200, headers:{ 'Content-Type':'text/calendar; charset=utf-8', 'Cache-Control':'max-age=3600' }, body:ics };
+  return { statusCode:200, headers:{ 'Content-Type':'text/calendar; charset=utf-8', 'Cache-Control':'private, max-age=900' }, body:ics };
 };

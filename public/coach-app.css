@@ -3,16 +3,34 @@
    Uses the app's own tokens (--blue, --ink, --line, --green, --red …).
    Everything is scoped to .ca / body.ca-on so the back office is untouched.
    ===================================================================== */
-body.ca-on{--ca-nav:64px;--ca-top:60px;background:var(--bg)}
-body.ca-on .wrap{max-width:none;padding:0 0 calc(var(--ca-nav) + env(safe-area-inset-bottom) + 24px)}
-body.ca-on.ca-legacy .wrap{padding:14px 12px calc(var(--ca-nav) + env(safe-area-inset-bottom) + 24px)}
+body.ca-on{
+  --ca-nav:64px;--ca-top:60px;
+  --ca-sat:env(safe-area-inset-top, 0px);
+  --ca-sab:env(safe-area-inset-bottom, 0px);
+  --ca-sal:env(safe-area-inset-left, 0px);
+  --ca-sar:env(safe-area-inset-right, 0px);
+  --ca-nav-space:calc(var(--ca-nav) + var(--ca-sab) + 24px);
+  background:var(--bg);
+  display:flex;flex-direction:column;
+  height:100%;height:100dvh;height:100svh;
+  overflow:hidden;max-width:100%;
+}
+html:has(body.ca-on){height:100%;height:100dvh;height:100svh;overflow:hidden}
 @media(max-width:640px){body.ca-on{--ca-top:54px}}
+@media(orientation:landscape) and (max-height:500px){body.ca-on{--ca-nav:56px;--ca-top:48px}}
 /* keep the existing topbar inside the phone width while the coach view is open
    (staff previewing still see Staff/Coach/Client; bell + static avatar are hidden) */
-body.ca-on .topbar{max-width:100vw;box-sizing:border-box;overflow:hidden;padding-top:env(safe-area-inset-top);height:calc(var(--ca-top) + env(safe-area-inset-top))}
+body.ca-on .topbar{flex:0 0 auto;max-width:100%;box-sizing:border-box;overflow:visible;padding-top:var(--ca-sat);padding-left:max(12px,var(--ca-sal));padding-right:max(12px,var(--ca-sar));height:calc(var(--ca-top) + var(--ca-sat));z-index:50}
 body.ca-on .topright{min-width:0;flex-shrink:1;margin-left:auto}
-body.ca-on .topright>.avatar,body.ca-on .topright>div:has(#bellBtn){display:none}
+body.ca-on .topright>.avatar,body.ca-on .topright>div:has(#bellBtn),
+body.ca-on #searchBox,body.ca-on #addClientBtn,body.ca-on #modnav,body.ca-on #staffLocToggle,body.ca-on #navBurger{display:none}
 body.ca-on #viewToggle button{min-height:36px;padding:6px 10px}
+/* App shell: the page scrolls in .ca / .cportal, the bottom nav stays in flow (not position:fixed).
+   That keeps fields out from under the nav and avoids the iOS landscape “top of the screen isn’t tappable” bug. */
+body.ca-on .wrap{flex:1 1 auto;min-height:0;max-width:none;width:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:0;padding-left:var(--ca-sal);padding-right:var(--ca-sar)}
+body.ca-on.ca-legacy .wrap{padding:0 max(12px,var(--ca-sar)) 0 max(12px,var(--ca-sal))}
+body.ca-on .ca,body.ca-on .cportal{flex:1 1 auto;min-height:0;width:100%;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scroll-padding-top:8px;scroll-padding-bottom:16px;padding-bottom:24px}
+body.ca-on .cportal{max-width:100%}
 
 .ca{max-width:600px;margin:0 auto;padding:12px 14px 8px;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
 .ca button,.ca-sheet button,.ca-nav button,.ca-toast button,.ca-sync button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none}
@@ -72,7 +90,7 @@ body.ca-on #viewToggle button{min-height:36px;padding:6px 10px}
 .ca-link{border:0;background:none;color:var(--blue);font-weight:700;font-size:15px;min-height:44px;padding:0 12px}
 
 /* roster */
-.ca-rhead{position:sticky;top:calc(var(--ca-top) + env(safe-area-inset-top));z-index:20;display:flex;align-items:center;gap:8px;background:var(--bg);margin:-12px -14px 8px;padding:10px 14px}
+.ca-rhead{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;background:var(--bg);margin:-12px -14px 8px;padding:10px 14px}
 .ca-back{border:0;background:#fff;border:1px solid var(--line);border-radius:12px;min-width:44px;min-height:44px;font-size:26px;line-height:1;color:var(--ink)}
 .ca-rt{flex:1;min-width:0;display:flex;flex-direction:column}
 .ca-rt b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -120,26 +138,26 @@ textarea.ca-input{min-height:88px;resize:vertical}
 .ca-chev{font-size:22px;color:var(--ink-3)}
 
 /* bottom nav */
-.ca-nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;background:rgba(255,255,255,.96);-webkit-backdrop-filter:saturate(1.4) blur(10px);backdrop-filter:saturate(1.4) blur(10px);border-top:1px solid var(--line);padding:0 max(6px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px,env(safe-area-inset-left))}
+.ca-nav{position:relative;left:auto;right:auto;bottom:auto;flex:0 0 auto;z-index:60;display:flex;width:100%;max-width:none;transform:none;box-sizing:border-box;background:rgba(255,255,255,.96);-webkit-backdrop-filter:saturate(1.4) blur(10px);backdrop-filter:saturate(1.4) blur(10px);border-top:1px solid var(--line);padding:0 max(6px,var(--ca-sar, env(safe-area-inset-right, 0px))) var(--ca-sab, env(safe-area-inset-bottom, 0px)) max(6px,var(--ca-sal, env(safe-area-inset-left, 0px)));}
 .ca-nav button{flex:1;border:0;background:none;min-height:var(--ca-nav,64px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3);font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer}
 .ca-nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ca-nav button.on{color:var(--blue)}
 
 /* toast + sync pill (fixed above the nav) */
 .ca-toast,.ca-sync{position:fixed;left:50%;transform:translateX(-50%);z-index:95;max-width:min(560px,calc(100vw - 24px));box-sizing:border-box}
-.ca-toast{bottom:calc(var(--ca-nav,64px) + env(safe-area-inset-bottom) + 12px);width:calc(100vw - 24px);display:flex;align-items:center;gap:12px;background:#0a0b0d;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:caUp .18s ease}
+.ca-toast{bottom:calc(var(--ca-nav,64px) + var(--ca-sab, env(safe-area-inset-bottom, 0px)) + 12px);width:calc(100vw - 24px);display:flex;align-items:center;gap:12px;background:#0a0b0d;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:caUp .18s ease}
 .ca-toast span{flex:1}
 .ca-toast button{border:0;background:#2a2e38;color:#9cc0ff;font-weight:800;font-size:15px;min-height:44px;min-width:72px;border-radius:10px;font-family:inherit}
 .ca-toast.err{background:#5c1712}
 .ca-toast[hidden],.ca-sync[hidden]{display:none}
-.ca-sync{white-space:nowrap;width:max-content;top:calc(var(--ca-top,60px) + env(safe-area-inset-top) + 8px);background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--ink-2);box-shadow:0 4px 14px rgba(16,21,34,.1)}
+.ca-sync{white-space:nowrap;width:max-content;top:calc(var(--ca-top,60px) + var(--ca-sat, env(safe-area-inset-top, 0px)) + 8px);background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--ink-2);box-shadow:0 4px 14px rgba(16,21,34,.1)}
 .ca-sync.warn{background:#fff6e9;border-color:#ffe7c2;color:#b06a0a}
 .ca-sync button{border:0;background:none;color:var(--blue);font-weight:800;font-size:13px;min-height:32px;font-family:inherit}
 @keyframes caUp{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* client bottom sheet */
 .ca-sheet-bg{position:fixed;inset:0;z-index:90;background:rgba(16,21,34,.45);display:flex;align-items:flex-end;justify-content:center}
-.ca-sheet{width:100%;max-width:600px;max-height:88vh;overflow:auto;background:#fff;border-radius:20px 20px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box;animation:caSheet .2s ease;-webkit-overflow-scrolling:touch}
+.ca-sheet{width:100%;max-width:600px;max-height:88vh;overflow:auto;background:#fff;border-radius:20px 20px 0 0;padding:8px 16px calc(20px + var(--ca-sab, env(safe-area-inset-bottom, 0px)));box-sizing:border-box;animation:caSheet .2s ease;-webkit-overflow-scrolling:touch}
 .ca-grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 10px}
 .ca-sh-h{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .ca-sh-h>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -158,7 +176,7 @@ textarea.ca-input{min-height:88px;resize:vertical}
 @keyframes caSheet{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 
 /* desktop: keep it a centred phone column */
-@media(min-width:760px){.ca-nav{left:50%;right:auto;transform:translateX(-50%);width:600px;border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0}}
+@media(min-width:760px){body.ca-on .ca-nav{left:auto;right:auto;transform:none;width:100%;max-width:600px;margin:0 auto;border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0}}
 
 @media (prefers-reduced-motion: reduce){
   .ca *,.ca-toast,.ca-sheet,.ca-skel,.ca-bar i{animation:none !important;transition:none !important}
@@ -191,3 +209,137 @@ textarea.ca-input{min-height:88px;resize:vertical}
 .ca-rate button[aria-pressed="true"]{background:#f5a623;border-color:#f5a623;color:#fff}
 .ca-full{display:block;width:100%;text-align:center;font-size:14px}
 .ca-sheet .ca-link{font-family:inherit;cursor:pointer}
+
+/* =====================================================================
+   Layout fix (2026-11-29): bottom nav must not cover content; iPhone
+   landscape must keep the top of Clients (and other coach screens) tappable.
+   ===================================================================== */
+
+/* Client-portal CSS pins .cportal .cnav to the bottom on phones. The coach
+   portal reuses those class names, so that rule stacked a second tab bar on
+   our nav and hid the hours form. Keep coach-portal tabs in the document flow. */
+body.ca-on .cportal .cnav{
+  position:static !important;
+  left:auto;right:auto;bottom:auto;top:auto;
+  z-index:auto;width:auto;max-width:none;transform:none;
+  margin:0 0 18px;padding:0;
+  background:transparent;border-top:none;box-shadow:none;
+  display:flex;gap:8px;flex-wrap:wrap;overflow:visible
+}
+body.ca-on .cportal .cnav button{flex:0 0 auto;white-space:nowrap}
+
+body.ca-on #toasts,
+body.ca-on:has(.cportal .cnav) #toasts{
+  left:12px;right:12px;max-width:none;
+  bottom:calc(var(--ca-nav) + var(--ca-sab, 0px) + 12px)
+}
+
+body.ca-on input,body.ca-on select,body.ca-on textarea{scroll-margin-top:12px;scroll-margin-bottom:16px}
+body.ca-on .ca-toast[hidden],body.ca-on .ca-sync[hidden]{display:none !important;pointer-events:none}
+
+/* Keyboard open: hide the nav so it can't jump over the focused field */
+body.ca-on.ca-kb .ca-nav{display:none}
+
+@media (orientation:landscape) and (max-height:500px){
+  body.ca-on .ca-sync{top:auto;bottom:calc(var(--ca-nav) + var(--ca-sab, 0px) + 8px)}
+  body.ca-on .ca-head{margin:2px 0 8px}
+}
+
+body.ca-on .modal-bg{z-index:100}
+
+/* Hide the tab bar while a modal or sheet is open (ROBO + layout shell). */
+body.ca-on:has(.modal-bg) .ca-nav,
+body.ca-on:has(.ca-sheet-bg) .ca-nav{display:none}
+body.ca-on:has(.modal-bg) .ca-toast,
+body.ca-on:has(.ca-sheet-bg) .ca-toast{bottom:12px}
+
+/* 5-item bottom nav (Today, Check-in, Clients, Messages, More) */
+body.ca-on .ca-nav button{min-width:0;padding:0 2px;font-size:10.5px}
+body.ca-on .ca-nav svg{width:22px;height:22px}
+
+/* Availability promo on Today / pinned More row */
+.ca-promo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;box-sizing:border-box;text-align:left;border:1px solid var(--line);background:#fff;border-radius:16px;padding:14px 16px;margin:0 0 10px;min-height:64px;font-family:inherit;cursor:pointer}
+.ca-promo b{font-size:16px;font-weight:800;color:var(--ink)}
+.ca-promo small{font-size:13px;color:var(--ink-2);font-weight:600}
+.ca-promo:active{transform:scale(.99)}
+.ca-prow .ca-pn small.ca-subdue{display:block;font-weight:600;color:var(--ink-2)}
+
+/* Back bar on More sub-pages */
+.ca-backbar{display:flex;align-items:center;gap:10px;margin:0 0 12px;min-height:44px}
+.ca-backbar .ca-back{border:1px solid var(--line);background:#fff;border-radius:12px;min-width:44px;min-height:44px;font-size:22px;line-height:1;color:var(--ink);flex:0 0 auto}
+.ca-backbar b{font-size:16px;font-weight:800}
+
+/* Messages */
+.ca-msg .ca-thread{display:flex;flex-direction:column;gap:8px;padding:8px 0 16px}
+.ca-bubble{max-width:80%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.ca-bubble.them{background:#eef1f6;color:var(--ink);align-self:flex-start;border-bottom-left-radius:4px}
+.ca-bubble.me{background:var(--blue);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.ca-bubble time{display:block;font-size:10px;opacity:.7;margin-top:3px}
+.ca-compose{display:flex;gap:8px;align-items:flex-end;position:sticky;bottom:0;background:var(--bg);padding:8px 0 4px}
+.ca-compose textarea{flex:1;min-height:48px;max-height:120px;resize:vertical;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-family:inherit}
+.ca-compose button{flex:0 0 auto;min-height:48px;min-width:72px}
+.ca-unread{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--blue);color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+
+/* =====================================================================
+   Availability editor v2 (weekly / daily range). Not scoped to body.ca-on so the staff "Hours" modal gets it too.
+   ===================================================================== */
+.av{display:block;max-width:640px}
+.av button,.av input,.av select{font-family:inherit}
+.av-flash{background:#e8f7ee;border:1px solid #bfe6cd;color:#14683a;border-radius:12px;padding:10px 12px;font-size:13.5px;font-weight:600;margin:0 0 12px}
+.av-list{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.av-g{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px 12px 12px 14px}
+.av-g-main{flex:1;min-width:0}
+.av-g-t{font-weight:800;font-size:15px;color:var(--ink);line-height:1.3}
+.av-g-s{font-size:12.5px;color:var(--ink-2);margin-top:2px;line-height:1.35}
+.av-g-w{color:var(--ink)}
+.av-g-a{display:flex;gap:6px;flex:0 0 auto}
+.av-btn{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;font-size:14px;color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.av-del{color:var(--red);font-size:20px;padding:0}
+.av-b{display:inline-block;vertical-align:middle;margin-left:8px;font-size:10.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;border-radius:999px;padding:2px 8px}
+.av-b-off{background:var(--line-2);color:var(--ink-2)}
+.av-b-soon{background:#eef4ff;color:var(--blue-d)}
+.av-ended{opacity:.65}
+.av-warn{color:#b45309;font-weight:600}
+.av-past{margin:0 0 14px}
+.av-past>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.av-past .av-g{margin-bottom:8px}
+.av-note{background:#fff8e6;border:1px solid #f3dca0;color:#7a5200;border-radius:12px;padding:10px 12px;font-size:13px;margin:0 0 12px}
+.av-form{border:1px solid var(--line);background:#fff;border-radius:16px;padding:14px 14px 16px}
+.av-h{font-size:15px;font-weight:800;color:var(--ink);margin:0 0 10px}
+.av-seg{display:flex;background:var(--line-2);border-radius:12px;padding:3px;gap:3px}
+.av-seg button{flex:1;border:0;background:none;min-height:46px;border-radius:9px;font-weight:700;font-size:14.5px;color:var(--ink-2);cursor:pointer;touch-action:manipulation}
+.av-seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(16,21,34,.14)}
+.av-hint{font-size:12.5px;color:var(--ink-2);margin:8px 2px 12px;line-height:1.4}
+.av-sec{margin:0 0 12px}
+.av-sec[hidden]{display:none}
+.av-lab,.av-f label{display:block;font-size:12px;font-weight:700;color:var(--ink-2);margin:0 0 5px;text-transform:uppercase;letter-spacing:.04em}
+.av-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.av-days button{min-height:46px;border:1px solid var(--line);background:#fff;border-radius:11px;font-weight:700;font-size:14px;color:var(--ink-2);cursor:pointer;padding:0;touch-action:manipulation}
+.av-days button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.av-quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.av-quick button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13.5px;color:var(--ink-2);cursor:pointer;touch-action:manipulation}
+.av-quick button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.av-ends,.av-types{margin-top:0}
+.av-loc{margin:0 0 12px}
+.av-slots{margin-top:0}
+.av-row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.av-f{min-width:0}
+.av-f input,.av-f select{display:block;width:100%;max-width:none;box-sizing:border-box;min-height:48px;font-size:16px !important;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--ink);-webkit-appearance:none;appearance:none}
+.av-f select{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:32px}
+.av-f input[type=date],.av-f input[type=time]{min-width:0}
+.av-sum{background:#f3f7ff;border:1px solid #d6e4ff;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45;color:var(--ink);margin:0 0 10px;min-height:20px}
+.av-sum:empty{display:none}
+.av-msg{font-size:13.5px;font-weight:600;color:var(--red);margin:0 0 8px;line-height:1.4}
+.av-msg:empty{display:none}
+.av-msg.ok{color:var(--green)}
+.av-act{display:flex;gap:8px}
+.av-save{flex:1;min-height:50px;border:0;border-radius:12px;background:var(--blue);color:#fff;font-weight:800;font-size:16px;cursor:pointer;touch-action:manipulation}
+.av-save:disabled{opacity:.6}
+.av-cancel{min-height:50px;padding:0 18px;border:1px solid var(--line);background:#fff;border-radius:12px;font-weight:700;font-size:15px;color:var(--ink-2);cursor:pointer}
+@media(max-width:480px){.av-form{border:0;background:none;padding:0}.av-days{gap:4px}}
+@media(max-width:360px){.av-row2{grid-template-columns:1fr}.av-g{flex-wrap:wrap}.av-g-a{width:100%;justify-content:flex-end}}
+@media(orientation:landscape) and (max-height:500px) and (min-width:560px){
+  .av{max-width:none}
+  .av-days{max-width:420px}
+}
+.av-modal .modal-b{padding-bottom:16px}

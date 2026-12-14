@@ -25,6 +25,12 @@ exports.handler = async (event) => {
     // AUTH (report #2): require a signed-in caller before creating a PaymentIntent.
     const gate = await requireAuth(event);
     if (!gate.ok) return { statusCode: gate.status, headers: cors, body: gate.body };
+    // RETIRED (staged Nov 29 2026, security finding SF-1). This endpoint created a PaymentIntent for whatever `amount` the
+    // browser sent, for ANY signed-in user (clients included), with no metadata.kind, so the webhook never recorded it and no
+    // surcharge could be priced server-side. No page calls it: client checkout and the future staff POS use pack-checkout,
+    // which prices from the database (create_pack_order / create_portal_order) and adds the card surcharge server-side.
+    return { statusCode: 410, headers: cors, body: JSON.stringify({ error: 'This checkout is retired. Use pack-checkout.', code: 'retired' }) };
+    // eslint-disable-next-line no-unreachable
     if (!process.env.AIRWALLEX_CLIENT_ID || !process.env.AIRWALLEX_API_KEY) {
       return { statusCode: 500, headers: cors, body: JSON.stringify({ error: 'Airwallex keys not configured on the server' }) };
     }

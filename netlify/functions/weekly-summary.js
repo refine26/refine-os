@@ -40,7 +40,7 @@ async function handler() {
   const newClients = await q(async () => (await sb(`clients?select=id&created_at=gte.${wIso}`)).total, 0);
   const totalClients = await q(async () => (await sb('clients?select=id&limit=1')).total, 0);
   const txWeek = await q(async () => (await sb(`transactions?select=amount,type&date=gte.${wIso}`)).data || [], []);
-  const revWeek = txWeek.filter(t => t.type !== 'refund').reduce((s, t) => s + Number(t.amount || 0), 0);
+  const revWeek = txWeek.filter(t => !['refund', 'credit_spend'].includes(t.type)).reduce((s, t) => s + Number(t.amount || 0), 0);   // account credit: revenue counts at top-up; credit spends are history
   const bookingsWeek = await q(async () => (await sb(`bookings?select=id&class_date=gte.${wIso}&class_date=lte.${tIso}`)).total, 0);
   const upcoming = await q(async () => (await sb(`bookings?select=id&class_date=gt.${tIso}&class_date=lte.${nextWeek}`)).total, 0);
   const lowCred = await q(async () => (await sb('passes?select=id&credits_remaining=gt.0&credits_remaining=lte.2')).total, 0);

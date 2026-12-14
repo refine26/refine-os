@@ -3,7 +3,8 @@
 // The WellnessLiving client_secret lives ONLY here (Netlify env var), never in the browser.
 // The browser calls this function with an "op" name; the function authenticates with
 // WellnessLiving (OAuth client-credentials, token cached), relays a WHITELISTED read-only
-// call, and returns the JSON. No write/booking/cancel/update endpoints are reachable here.
+// call, and returns the JSON. No write/booking/cancel/update endpoints are reachable here
+// (enforced by the READ_ONLY_OPS allowlist below; the write ops were removed on 2026-11-28).
 //
 // Env vars (set in Netlify → Site settings → Environment variables):
 //   WL_CLIENT_ID      e.g. 5og8205lr7b1de7sn37ba55j82
@@ -46,7 +47,8 @@ function baseParams(env, extra) {
   q.set('id_region', env.WL_REGION || '1');
   q.set('k_business', env.WL_BUSINESS || '');
   for (const [k, v] of Object.entries(extra || {})) {
-    if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+    if (Array.isArray(v)) { v.forEach((x, i) => { if (x !== undefined && x !== null && x !== '') q.set(`${k}[${i}]`, String(x)); }); }   // WL array params: a_staff[0]=...
+    else if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
   }
   return q;
 }
@@ -77,30 +79,83 @@ const OPS = {
   promotions:      { path: '/v1/classes/promotion' },
   // ---- purchases / money (per client) ----
   purchases:       { path: '/v1/profile/purchase/list', uid: true },
-  purchaseItem:    { path: '/v1/profile/purchase/list/element' },        // needs k_purchase_item
+  purchaseItem:    { path: '/v1/profile/purchase/list/element', uid: true }, // needs k_purchase_item; uid is required so we can check ownership
   myVisits:        { path: '/v1/schedule/page/list',  uid: true },       // client's own booked visits
   receipt:         { path: '/v1/purchase/receipt' },                // needs k_purchase
   debts:           { path: '/v1/collector/debt/list' },
+  // ---- appointment / private-lesson availability (STAFF ONLY; GET-only; added for the KC coach import) ----
+  // Paths follow WL's Wl/Appointment/Book/... and Wl/Schedule/WorkingTime/... API classes; verify with one probe call after deploy.
+  apptStaffList:     { path: '/v1/appointment/book/staff/list',            loc: true },   // needs k_service
+  apptServices:      { path: '/v1/appointment/book/service/list',          loc: true },   // needs a_class_tab[], a_service_filter[], a_staff[], a_uid[]
+  apptDayTime:       { path: '/v1/appointment/book/schedule/day-time',     loc: true },   // needs k_service, dt_date (YYYY-MM-DD 00:00:00)
+  apptStaffWorking:  { path: '/v1/schedule/working-time/staff-working',    loc: true },   // needs k_service, dl_start, dl_end, uid_staff (working hours with booked time cut out)
   // live schedule with spots (i_book / i_capacity / k_class_period) — needs dt_date, dt_end, uid
   liveSchedule:    { path: '/v1/schedule/class/list', uid: true, extra: { is_tab_all: 'true' } }
 };
 
-// WRITE ops (mutate WellnessLiving). POST/GET per the WL API. Each builds query params and (for POST)
-// a JSON body from the caller's params. Booking a class is a multi-step flow, so `bookClass` runs the
-// documented sequence server-side. All write ops require a signed-in caller (gated below).
-const WRITE_OPS = {
-  // Cancel a class booking:  params { uid, dt_date 'YYYY-MM-DD HH:MM:SS', k_class_period }
-  cancelClass:   { method: 'POST', path: '/v1/schedule/cancel', q: ['uid','dt_date','k_class_period'] },
-  // Create a WL client profile:  params { a_new:{...} }  -> returns uid
-  profileCreate: { method: 'POST', path: '/v1/profile/create', body: p => ({ is_staff: '0', k_business: process.env.WL_BUSINESS, a_new: p.a_new || {} }) },
-  // Low-level booking steps (used by bookClass; exposed for debugging/testing)
-  bookInfo:      { method: 'POST', path: '/v1/book/process/info',     q: ['id_mode','dt_date_gmt','k_class_period','uid'], body: () => ({ is_agree: true }) },
-  bookPurchase:  { method: 'GET',  path: '/v1/book/process/purchase', q: ['id_mode','dt_date_gmt','k_class_period','uid'] },
-  bookPayment:   { method: 'POST', path: '/v1/book/process/payment',  q: [], body: p => ({ dt_date_gmt: p.dt_date_gmt, k_class_period: p.k_class_period, uid: p.uid }) }
-};
+// ---------------------------------------------------------------------------------------------
+// SECURITY (audit 2026-11-28, items I1 / I2 / SEC1)
+//  * WellnessLiving stays READ-ONLY. The old WRITE_OPS (cancelClass, profileCreate, bookInfo,
+//    bookPurchase, bookPayment) and the bookClass sequence are REMOVED. Only the GET ops in OPS
+//    above can run, every upstream request is a GET, and any other op name -> 400 unknown_op.
+//  * Who may call what:
+//      SIGNED_IN_OPS   any signed-in user. uid is the business default (WL_UID) unless the caller
+//                      is staff, or the uid is one of the caller's own linked WL clients.
+//      OWN_CLIENT_OPS  signed-in user, ONLY for a uid that belongs to the caller's own family
+//                      (clients.email = verified auth email, plus children by parent_id; the same
+//                      rule as public.current_client_ids()), or staff for any uid.
+//      every other op  staff only (owner / app_staff, via _auth.isStaffEmail).
+//  * A caller can no longer smuggle `uid` (or k_business / id_region) through params.
+// ---------------------------------------------------------------------------------------------
+const SIGNED_IN_OPS  = new Set(['liveSchedule', 'scheduleClasses']);
+const OWN_CLIENT_OPS = new Set(['member', 'user', 'profileSettings', 'purchases', 'myVisits', 'purchaseItem']);
+// IDs a purchase-item call may mention. The element endpoint is keyed only by k_purchase_item
+// (no uid in the WL spec), so for non-staff we first GET /v1/profile/purchase/list?uid=… and
+// require every ID the caller sent to appear on that list.
+const PURCHASE_ID_KEYS = ['k_purchase_item', 'k_purchase', 'k_id', 'k_login_promotion'];
 
-// client-facing ops (read live schedule, book, cancel, own profile) need only a signed-in user.
-const CLIENT_OK_PROBE = new Set(['liveSchedule','scheduleClasses','classView','myVisits','member','user','profileSettings','purchases','bookClass','cancelClass','bookInfo','bookPurchase','bookPayment','profileCreate']);
+function idsFromPurchaseList(data) {
+  const rows = data && (data.a_purchase || data.a_item || data.a_result);
+  const list = Array.isArray(rows) ? rows : (rows && typeof rows === 'object' ? Object.values(rows) : []);
+  const ids = new Set();
+  for (const row of list) {
+    if (!row || typeof row !== 'object') continue;
+    for (const k of PURCHASE_ID_KEYS) {
+      if (row[k] != null && String(row[k]).trim() !== '') ids.add(String(row[k]).trim());
+    }
+  }
+  return ids;
+}
+
+const READ_ONLY_OPS  = new Set(Object.keys(OPS));            // explicit allowlist = the GET ops above
+const UID_RE = /^[0-9]{1,20}$/;                              // WL user ids are numeric
+
+const SB  = () => process.env.SUPABASE_URL;
+const SRV = () => process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+// WL user ids linked to this verified email: the holder's own client row(s) plus their children
+// (parent_id). Mirrors public.current_client_ids(). Service-role read with an exact email match.
+async function ownWlUids(email) {
+  const want = String(email || '').trim().toLowerCase();
+  if (!want || /[*,()]/.test(want) || !SB() || !SRV()) return new Set();
+  const h = { apikey: SRV(), Authorization: `Bearer ${SRV()}` };
+  const pat = want.replace(/[\\%_]/g, m => '\\' + m);       // escape LIKE wildcards
+  const get = async (path) => {
+    const r = await fetch(`${SB()}/rest/v1/${path}`, { headers: h });
+    if (!r.ok) throw new Error('lookup_failed_' + r.status);
+    const rows = await r.json().catch(() => []);
+    return Array.isArray(rows) ? rows : [];
+  };
+  const me = (await get(`clients?select=id,email,wl_user_id&email=ilike.${encodeURIComponent(pat)}`))
+    .filter(c => String(c.email || '').trim().toLowerCase() === want);
+  const out = new Set(me.map(c => String(c.wl_user_id || '').trim()).filter(Boolean));
+  const ids = me.map(c => String(c.id)).filter(id => /^[0-9a-f-]{36}$/i.test(id));
+  if (ids.length) {
+    const kids = await get(`clients?select=wl_user_id&parent_id=in.(${ids.join(',')})`);
+    kids.forEach(k => { const u = String(k.wl_user_id || '').trim(); if (u) out.add(u); });
+  }
+  return out;
+}
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method not allowed' };
@@ -109,87 +164,111 @@ exports.handler = async (event) => {
   const ID = env.WL_CLIENT_ID, SECRET = env.WL_CLIENT_SECRET;
 
   let payload; try { payload = JSON.parse(event.body || '{}'); } catch { return j(400, { error: 'bad_json' }); }
+  if (!payload || typeof payload !== 'object') return j(400, { error: 'bad_json' });
 
   if (payload.probe) {
-    return j(200, { configured: !!(ID && SECRET && env.WL_BUSINESS), business: env.WL_BUSINESS || null, build: 'two-way-v2', clientOps: Array.from(CLIENT_OK_PROBE) });
+    return j(200, { configured: !!(ID && SECRET && env.WL_BUSINESS), business: env.WL_BUSINESS || null, build: 'read-only-v3' });
   }
-  // AUTH: client-facing ops (read the live schedule, book, cancel, create own profile) only need a
-  // signed-in user; the PII report / catalog / debts etc. stay staff-only.
-  const CLIENT_OK = CLIENT_OK_PROBE;
-  const { requireAuth } = require('./_auth');
-  const gate = await requireAuth(event, { staff: !CLIENT_OK.has(payload.op) });
+
+  // 1) Explicit read-only allowlist, checked before auth or WellnessLiving are touched.
+  const opName = String(payload.op || '');
+  if (!READ_ONLY_OPS.has(opName) || !Object.prototype.hasOwnProperty.call(OPS, opName)) {
+    return j(400, { error: 'unknown_op', allowed: Array.from(READ_ONLY_OPS) });
+  }
+  const op = OPS[opName];
+
+  // 2) Auth: signed-in for SIGNED_IN_OPS / OWN_CLIENT_OPS, staff for everything else.
+  const { requireAuth, isStaffEmail } = require('./_auth');
+  const clientCallable = SIGNED_IN_OPS.has(opName) || OWN_CLIENT_OPS.has(opName);
+  const gate = await requireAuth(event, { staff: !clientCallable });
   if (!gate.ok) return j(gate.status, JSON.parse(gate.body));
+  if (gate.unverified) return j(503, { error: 'auth_unavailable' });   // fail closed: never relay WL data unauthenticated
+
+  // 3) Which uid may this caller use?
+  const reqUid = payload.uid == null || payload.uid === '' ? '' : String(payload.uid).trim();
+  if (reqUid && !UID_RE.test(reqUid)) return j(400, { error: 'bad_uid' });
+  let staff = !!gate.internal || !clientCallable;           // staff-only ops already passed the staff gate
+  if (!staff && op.uid && gate.user) staff = await isStaffEmail(gate.user.email);   // only needed when a uid is involved
+  let uid = '';
+  if (op.uid) {
+    if (staff) {
+      uid = reqUid || env.WL_UID || '';
+    } else if (OWN_CLIENT_OPS.has(opName) || reqUid) {
+      if (!reqUid) return j(400, { error: 'uid_required' });
+      if (gate.user && gate.user.email_confirmed === false) return j(403, { error: 'email_not_confirmed' });
+      let mine;
+      try { mine = await ownWlUids(gate.user && gate.user.email); }
+      catch (e) { return j(503, { error: 'lookup_failed' }); }
+      if (!mine.has(reqUid)) return j(403, { error: 'not_your_client' });
+      uid = reqUid;
+    } else {
+      uid = env.WL_UID || '';                                 // plain schedule view
+    }
+  }
+
   if (!ID || !SECRET || !env.WL_BUSINESS) return j(200, { ok: false, reason: 'wl_not_configured' });
 
   let token;
   try { token = await getToken(ID, SECRET); }
   catch (e) { return j(200, { ok: false, reason: 'auth_failed', status: e.status || null }); }
 
-  // ---- WRITE path (book / cancel / profile create) ----
-  if (payload.op === 'bookClass' || WRITE_OPS[payload.op]) {
-    try { return await handleWrite(payload, env, token); }
-    catch (e) { return j(200, { ok: false, reason: 'write_failed', message: String(e && e.message || e) }); }
+  // Op defaults + caller params (never uid / k_business / id_region from the caller), then
+  // location / uid when the op needs them.
+  const params = Object.assign({}, (payload.params && typeof payload.params === 'object') ? payload.params : {});
+  delete params.uid; delete params.k_business; delete params.id_region;
+
+  // purchaseItem: the WL element endpoint is GET /v1/profile/purchase/list/element?k_purchase_item=
+  // with no uid. A client who already passed the family-uid check could still read another family's
+  // remaining sessions by guessing an item id. For non-staff, fetch that uid's purchase list first
+  // (GET only) and require every purchase id the caller sent to appear on it. Only k_purchase_item
+  // is forwarded (the documented key). Staff may use any id.
+  if (opName === 'purchaseItem') {
+    const kpi = params.k_purchase_item != null && params.k_purchase_item !== '' ? String(params.k_purchase_item).trim() : '';
+    if (!kpi || !UID_RE.test(kpi)) return j(400, { error: 'k_purchase_item_required' });
+    const otherIds = [];
+    for (const k of PURCHASE_ID_KEYS) {
+      if (k === 'k_purchase_item') continue;
+      if (params[k] == null || params[k] === '') continue;
+      const v = String(params[k]).trim();
+      if (!UID_RE.test(v)) return j(400, { error: 'bad_id', field: k });
+      otherIds.push(v);
+    }
+    if (!staff) {
+      let list;
+      try {
+        const listUrl = `${API_URL}/v1/profile/purchase/list?${baseParams(env, { uid }).toString()}`;
+        const lr = await fetch(listUrl, { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+        const text = await lr.text();
+        let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+        list = { ok: lr.ok, data };
+      } catch (e) {
+        return j(200, { ok: false, reason: 'fetch_failed', message: String(e) });
+      }
+      if (!list.ok) return j(200, { ok: false, reason: 'purchase_list_failed', op: 'purchaseItem' });
+      const mine = idsFromPurchaseList(list.data);
+      if (!mine.has(kpi) || otherIds.some(v => !mine.has(v))) return j(403, { error: 'not_your_purchase' });
+    }
+    Object.keys(params).forEach(k => { delete params[k]; });
+    params.k_purchase_item = kpi;
   }
 
-  const op = OPS[payload.op];
-  if (!op) return j(400, { error: 'unknown_op', allowed: Object.keys(OPS).concat(Object.keys(WRITE_OPS), ['bookClass']) });
-
-  // Merge op defaults + caller params, then add location/uid when the op needs them.
-  const extra = Object.assign({}, op.extra || {}, payload.params || {});
+  const extra = Object.assign({}, op.extra || {}, params);
   if (op.loc && !extra.k_location) extra.k_location = env.WL_LOCATION || '';
-  if (op.uid && !extra.uid)        extra.uid        = payload.uid || env.WL_UID || '';
+  if (op.uid) extra.uid = uid;
   const q = baseParams(env, extra);
 
   const url = `${API_URL}${op.path}?${q.toString()}`;
   try {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    const r = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
     const text = await r.text();
     let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
-    return j(200, { ok: r.ok, status: r.status, op: payload.op, data });
+    return j(200, { ok: r.ok, status: r.status, op: opName, data });
   } catch (e) {
     return j(200, { ok: false, reason: 'fetch_failed', message: String(e) });
   }
 };
 
-// Run one WL write endpoint (POST/GET with query + optional JSON body).
-async function callWrite(spec, params, token, env) {
-  const extra = {};
-  (spec.q || []).forEach(k => { if (params[k] !== undefined && params[k] !== '') extra[k] = params[k]; });
-  const q = baseParams(env, extra);
-  const url = `${API_URL}${spec.path}?${q.toString()}`;
-  const opts = { method: spec.method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } };
-  if (spec.method === 'POST') {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(spec.body ? spec.body(params) : {});
-  }
-  const r = await fetch(url, opts);
-  const text = await r.text(); let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
-  return { httpOk: r.ok, status: r.status, data };
-}
-
-async function handleWrite(payload, env, token) {
-  const p = payload.params || {};
-  // Single-step write ops (cancel, profileCreate, individual booking steps)
-  if (WRITE_OPS[payload.op]) {
-    const res = await callWrite(WRITE_OPS[payload.op], p, token, env);
-    const okFlag = res.httpOk && !(res.data && (res.data.status === 'error' || (res.data.a_error && res.data.a_error.length)));
-    return j(200, { ok: okFlag, op: payload.op, status: res.status, data: res.data });
-  }
-  // bookClass: run the documented class-booking sequence. Needs { uid, k_class_period, dt_date_gmt }.
-  // id_mode 6 = book a class. is_try lets us validate without committing when the caller asks.
-  if (payload.op === 'bookClass') {
-    const base = { uid: p.uid, k_class_period: p.k_class_period, dt_date_gmt: p.dt_date_gmt, id_mode: '6' };
-    if (!base.uid || !base.k_class_period || !base.dt_date_gmt) return j(200, { ok: false, reason: 'missing_params', need: ['uid','k_class_period','dt_date_gmt'] });
-    const steps = {};
-    steps.info = await callWrite(WRITE_OPS.bookInfo, base, token, env);
-    if (!steps.info.httpOk) return j(200, { ok: false, step: 'info', data: steps.info.data });
-    steps.purchase = await callWrite(WRITE_OPS.bookPurchase, base, token, env);
-    steps.payment = await callWrite(WRITE_OPS.bookPayment, base, token, env);
-    const err = [steps.info, steps.purchase, steps.payment].map(s => s.data && (s.data.status === 'error' || (s.data.a_error && s.data.a_error.length)) ? (s.data.message || 'error') : null).filter(Boolean);
-    return j(200, { ok: err.length === 0, op: 'bookClass', errors: err, steps: { info: steps.info.data, purchase: steps.purchase.data, payment: steps.payment.data } });
-  }
-  return j(400, { error: 'unknown_write_op' });
-}
+exports._internals = { SIGNED_IN_OPS, OWN_CLIENT_OPS, READ_ONLY_OPS, ownWlUids, idsFromPurchaseList, reset: () => { TOKEN_CACHE = { token: null, exp: 0 }; } };
 
 function j(code, obj) {
   return { statusCode: code, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) };

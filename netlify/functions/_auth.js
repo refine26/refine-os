@@ -33,20 +33,28 @@ async function verifyUser(token) {
     if (!r.ok) return null;
     const u = await r.json().catch(() => null);
     if (!u || !u.id) return null;
-    return { id: u.id, email: (u.email || '').toLowerCase() };
+    // email_confirmed is extra information for callers (wl-proxy refuses unconfirmed accounts).
+    return { id: u.id, email: (u.email || '').toLowerCase(), email_confirmed: !!(u.email_confirmed_at || u.confirmed_at) };
   } catch { return null; }
 }
 
 // Is this email an owner (app_admins) or staff (app_staff)?
 async function isStaffEmail(email) {
   if (!email) return false;
+  // SECURITY (audit 2026-11-28): `ilike` treats `_` and `%` as wildcards, so a sign-up such as
+  // "christia_@example.com" used to match the owner row "christian@example.com" and pass as staff.
+  // Escape the LIKE wildcards (the ilike keeps the match case-insensitive, like is_admin()/is_staff()
+  // in the DB) and then require an exact lower-case match on the rows that come back.
+  const want = String(email).trim().toLowerCase();
+  if (!want || /[*,()]/.test(want)) return false;                // never valid in our staff emails; avoids PostgREST syntax
+  const pat = want.replace(/[\\%_]/g, m => '\\' + m);
   const q = async (table) => {
     try {
-      const r = await fetch(`${SB}/rest/v1/${table}?select=email&email=ilike.${encodeURIComponent(email)}`,
+      const r = await fetch(`${SB}/rest/v1/${table}?select=email&email=ilike.${encodeURIComponent(pat)}`,
         { headers: { apikey: SRV, Authorization: `Bearer ${SRV}` } });
       if (!r.ok) return false;
       const rows = await r.json().catch(() => []);
-      return Array.isArray(rows) && rows.length > 0;
+      return Array.isArray(rows) && rows.some(x => String((x && x.email) || '').trim().toLowerCase() === want);
     } catch { return false; }
   };
   if (await q('app_admins')) return true;
@@ -54,11 +62,19 @@ async function isStaffEmail(email) {
   return false;
 }
 
+// Constant-time string compare (hash both sides first so lengths never leak through timing).
+function safeEqual(a, b) {
+  const crypto = require('crypto');
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb) && String(a).length === String(b).length;
+}
+
 function internalOK(event) {
   const sec = process.env.INTERNAL_SECRET;
   if (!sec) return false;
   const h = (event.headers && (event.headers['x-internal-secret'] || event.headers['X-Internal-Secret'])) || '';
-  return h && h === sec;
+  return !!h && safeEqual(h, sec);
 }
 
 // Main guard. opts: { staff: true } to require a staff/owner (or internal) caller.
@@ -90,4 +106,4 @@ function allowedOrigin(event) {
   return 'null';
 }
 
-module.exports = { requireAuth, verifyUser, isStaffEmail, allowedOrigin, bearer };
+module.exports = { requireAuth, verifyUser, isStaffEmail, allowedOrigin, bearer, safeEqual };

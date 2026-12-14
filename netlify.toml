@@ -1,5 +1,5 @@
 [build]
-  publish = "."
+  publish = "public"   # Nov 28 2026 (Christian t19u): publish only the app files; source, SQL, logs and READMEs stay unpublished
   functions = "netlify/functions"
 
 # These env vars are intentionally public (they appear in the client app by design),
@@ -41,3 +41,6 @@
 # Weekly owner business summary email (Mondays 1pm UTC ≈ 8am ET)
 [functions."weekly-summary"]
   schedule = "0 13 * * 1"
+
+[functions."rb-worker"]
+  schedule = "*/5 * * * *"

@@ -51,6 +51,36 @@ input:focus,select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(46,1
 .link{color:var(--blue);font-weight:700;cursor:pointer}
 .ph{color:var(--ink2);text-align:center;padding:26px 10px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0A0B0D;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:100;max-width:90%}
+
+/* ===== Modern dropdowns (native select) — staged 2026-11-28 ===== */
+select{
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  appearance:none;
+  background-color:#fff;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='M5.5 7.75L10 12.25l4.5-4.5' stroke='%235b6472' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  background-size:16px 16px;
+  padding-right:38px;
+  cursor:pointer;
+  color-scheme:light;
+  transition:border-color .15s ease,box-shadow .15s ease,background-color .15s ease;
+}
+select::-ms-expand{display:none}
+select:hover:not(:disabled):not(:focus){border-color:#c5ccd8;background-color:#fbfcfe}
+select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(46,125,255,.14);background-color:#fff}
+select:disabled{
+  opacity:.55;
+  cursor:not-allowed;
+  color:var(--ink2);
+  background-color:#f4f6fa;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='M5.5 7.75L10 12.25l4.5-4.5' stroke='%238b94a3' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right 12px center;
+  background-size:16px 16px;
+}
+select option,select optgroup{background:#fff;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -73,13 +103,42 @@ const nameOf=c=>((c&&(c.first_name||'')+' '+(c&&c.last_name||'')).trim())||(c&&c
 const initOf=c=>{const n=nameOf(c).trim().split(/\s+/);return((n[0]||'')[0]||'')+((n[1]||'')[0]||'')||'?';};
 
 /* ---------- boot ---------- */
+function parseAuthCallback(loc){
+  loc=loc||(typeof location!=='undefined'?location:{});
+  const href=String(loc.href||''), hash=String(loc.hash||''), search=String(loc.search||'');
+  const chunks=[hash,search];
+  if(href){const h=href.indexOf('#'),q=href.indexOf('?');if(h>=0)chunks.push(href.slice(h));if(q>=0)chunks.push(href.slice(q,h>q?h:undefined));}
+  const params={};
+  const add=s=>String(s||'').replace(/^[#?]+/,'').split(/[#&]/).forEach(part=>{
+    if(!part)return;
+    const i=part.indexOf('=');
+    const k=decodeURIComponent((i<0?part:part.slice(0,i)).replace(/\+/g,' '));
+    const v=decodeURIComponent((i<0?'':part.slice(i+1)).replace(/\+/g,' '));
+    if(k)params[k]=v;
+  });
+  chunks.forEach(add);
+  const type=String(params.type||'').toLowerCase();
+  const isRecovery=/^(recovery|invite|magiclink)$/.test(type);
+  const hasToken=!!params.access_token, hasCode=!!params.code;
+  return {params,type,isRecovery,hasToken,hasCode,needSetPw:isRecovery||hasToken};
+}
+async function applyAuthCallback(sb,cb){
+  if(!sb||!cb||!cb.hasToken||!cb.params.refresh_token)return null;
+  try{const {data,error}=await sb.auth.setSession({access_token:cb.params.access_token,refresh_token:cb.params.refresh_token});if(error)return null;return (data&&data.session)||null;}catch(e){return null;}
+}
+var CLAIM_PW=false;
 (async function boot(){
   if(!(window.supabase&&window.supabase.createClient)){
     await new Promise(r=>{const s=document.createElement('script');s.src='https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js';s.onload=r;s.onerror=r;document.head.appendChild(s);});
   }
   if(!(window.supabase&&window.supabase.createClient)){app.innerHTML='<div class="card center"><h2>Can’t connect</h2><p class="muted">Please check your connection and reload.</p><button class="btn primary block" onclick="location.reload()">Retry</button></div>';return;}
+  const _authCb=parseAuthCallback(location);
+  if(_authCb.needSetPw)CLAIM_PW=true;
   sb=window.supabase.createClient(SB_URL,SB_KEY);
-  const {data:{session}}=await sb.auth.getSession();
+  sb.auth.onAuthStateChange((e)=>{if(e==='PASSWORD_RECOVERY')CLAIM_PW=true;});
+  let {data:{session}}=await sb.auth.getSession();
+  if(!session) session=await applyAuthCallback(sb,_authCb);
+  if(CLAIM_PW||_authCb.needSetPw){CLAIM_PW=true;renderSetPassword(session?undefined:'This reset link could not be opened. Request a new one from Sign in.');return;}
   if(session){await afterLogin();}else{renderAuth();}
 })();
 
@@ -117,16 +176,38 @@ async function doSignup(){
   const fn=val('fn'),ln=val('ln'),ph=val('ph'),em=val('em').toLowerCase(),pw=document.getElementById('pw').value||'';
   if(!fn||!em||!pw)return renderAuth('Enter your name, email and a password.',true);
   if(pw.length<6)return renderAuth('Password must be at least 6 characters.',true);
+  try{const cr=await fetch('/.netlify/functions/client-claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,reason:'signup'})});const cd=await cr.json().catch(()=>null);
+    if(cd&&cd.continue_signup===false){AUTH_MODE='signin';return renderAuth('If this email is on a Refine account, a link is on its way so you can activate it and set a password. Check your email.');}}catch(e){}
   const{data,error}=await sb.auth.signUp({email:em,password:pw});
   if(error)return renderAuth(error.message,true);
   try{sessionStorage.setItem('refine_signup',JSON.stringify({fn,ln,ph,em}));}catch(e){}
   if(!data.session){AUTH_MODE='signin';return renderAuth('Account created! Check your email to confirm, then sign in.');}
   await afterLogin();
 }
+function renderSetPassword(msg){
+  app.innerHTML=`
+    <div class="hero"><img src="logo.png" class="logo" alt="Refine" onerror="this.outerHTML='<span class=&quot;word&quot;>REFINE<b>.</b></span>'"><div><div style="font-family:Anton;font-size:18px">Set your password</div><div class="muted" style="color:#aeb6c4">Your Refine account is ready. Choose a password for next time.</div></div></div>
+    <div class="card">
+      <form id="spw" autocomplete="on">
+      <div class="field"><label for="pw">New password</label><input id="pw" type="password" autocomplete="new-password" placeholder="Create a password (min 6)"></div>
+      ${msg?`<div class="err">${esc(msg)}</div>`:''}
+      <button class="btn primary block" type="submit" style="margin-top:4px">Save password and continue</button>
+      </form>
+    </div>`;
+  document.getElementById('spw').addEventListener('submit',e=>{e.preventDefault();doSetPassword();});
+}
+async function doSetPassword(){
+  const pw=document.getElementById('pw').value||'';
+  if(pw.length<6)return renderSetPassword('Password must be at least 6 characters.');
+  const{error}=await sb.auth.updateUser({password:pw});
+  if(error)return renderSetPassword(error.message);
+  CLAIM_PW=false;
+  await afterLogin();
+}
 async function forgot(){
   const em=val('em').toLowerCase();if(!em)return renderAuth('Enter your email above first, then tap “Forgot password?”',true);
-  try{await sb.auth.resetPasswordForEmail(em,{redirectTo:location.href});}catch(e){}
-  renderAuth('If an account exists for '+em+', a reset link is on its way.');
+  try{await fetch('/.netlify/functions/client-claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,reason:'forgot'})});}catch(e){}
+  renderAuth('If an account exists for '+em+', a reset or activation link is on its way. Check your email.');
 }
 async function signOut(){await sb.auth.signOut();location.reload();}
 
@@ -171,13 +252,14 @@ function classesOn(dateISO){
 function ageBand(name){const ms=[...String(name||'').matchAll(/u\s?(\d{1,2})/gi)].map(m=>+m[1]);if(!ms.length)return null;if(Math.min(...ms)>=13)return'older';if(Math.max(...ms)<=12)return'younger';return null;}
 
 /* ---------- render ---------- */
+function contactPhone(){const loc=(typeof CLIENT!=='undefined'&&CLIENT&&CLIENT.location)||'';const sd=/san diego|\bsd\b|refine sd/i.test(String(loc).toLowerCase());return sd?{display:'(785) 260-4474',e164:'+17852604474'}:{display:'(913) 214-2860',e164:'+19132142860'};}
 function render(){
   app.innerHTML=`
     <div class="topbar">
       <div style="display:flex;align-items:center;gap:10px"><span style="font-family:Anton;font-size:22px;color:var(--ink);letter-spacing:.01em">REFINE<span style="color:var(--blue)">.</span></span></div>
       <div style="display:flex;align-items:center;gap:10px"><div style="text-align:right"><div class="muted" style="font-size:11px">Signed in</div><div style="font-weight:700;font-size:14px">${esc(nameOf(CLIENT))}</div></div><div class="ava">${esc(initOf(CLIENT))}</div><button class="btn" style="min-height:40px;padding:8px 12px" onclick="signOut()">Sign out</button></div>
     </div>
-    ${CLIENT._noRecord?`<div class="err">We couldn’t finish setting up your profile. You can still browse — if booking doesn’t work, please contact us at (913) 214-2860.</div>`:''}
+    ${CLIENT._noRecord?`<div class="err">We couldn’t finish setting up your profile. You can still browse — if booking doesn’t work, please contact us at <a href="tel:${contactPhone().e164}">${contactPhone().display}</a> or <a href="sms:${contactPhone().e164}">text</a>.</div>`:''}
     <div class="tabbar">
       <button class="${state.tab==='book'?'on':''}" onclick="go('book')">Book a Class</button>
       <button class="${state.tab==='account'?'on':''}" onclick="go('account')">My Account</button>
@@ -265,7 +347,9 @@ async function renderAccount(){
   const ids=FAMILY.map(m=>m.id).filter(Boolean);
   let bks=[];try{if(ids.length){const r=await sb.from('bookings').select('*').in('client_id',ids).gte('class_date',toISO(new Date())).neq('status','Cancelled').order('class_date');bks=r.data||[];}}catch(e){}
   const credits=PASSES.reduce((a,p)=>a+(p.credits_remaining||0),0);
-  body.innerHTML=`
+  // account credit v1: read-only, server-checked (acct_summary). Hidden when $0 or before the SQL is applied.
+  let acctCredit=0;try{if(CLIENT.id){const r=await sb.rpc('acct_summary',{p_player:CLIENT.id});if(!r.error&&r.data&&r.data.ok)acctCredit=Number(r.data.credit||0);}}catch(e){}
+  body.innerHTML=`${acctCredit>0?`<div class="card" style="display:flex;justify-content:space-between;align-items:center"><div><h3 style="font-size:16px">Account Credit</h3><div class="muted" style="font-size:13px">Shared by your family. Add money or see history in your full account.</div></div><strong style="font-size:20px;color:var(--green)">$${acctCredit.toFixed(2)}</strong></div>`:''}
     <div class="card"><h3 style="font-size:16px;margin-bottom:8px">My Passes</h3>
       ${PASSES.length?PASSES.map(p=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(p.purchase_option||p.type||'Pass')}</span><strong>${p.credits_remaining} left</strong></div>`).join(''):`<div class="muted">No passes yet. ${credits?'':'Buy a pass to start booking.'}</div>`}
     </div>

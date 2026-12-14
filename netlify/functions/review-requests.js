@@ -2,6 +2,10 @@
 // Finds Attended bookings/appointments from the last 2 days not yet asked, emails the client,
 // and flags them so they're only asked once.
 // Needs env: SUPABASE_URL, SUPABASE_SERVICE_ROLE, RESEND_API_KEY, EMAIL_FROM.
+const { clientIdAllowed, isDryRun, policyProbe, redactEmail } = require('../lib/email-region');
+// KC email pilot (staged Dec 7 2026): the pilot list covers client mail, but these review requests carry the San Diego Google review link, so a pilot
+// (KC) family is NOT mailed here. Only an SD family passes; the DB-side review requests (rb_rr_check) are SD-only for the same reason.
+const reviewGate = async (clientId) => { const g = await clientIdAllowed(clientId, process.env); return g && g.allow && g.reason === 'kc_pilot' ? { allow: false, reason: 'review_requests_sd_only', region: g.region } : g; };
 const SB = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE;
 const RESEND = process.env.RESEND_API_KEY;
@@ -95,35 +99,57 @@ function brandedEmail(o) {
 </body></html>`;
 }
 
-exports.handler = async () => {
+exports.handler = async (event) => {
+  const dry = isDryRun(event);
   // Pre-launch safety: no client emails until you set EMAILS_LIVE=true in Netlify.
-  if (!EMAILS_LIVE) return { statusCode: 200, body: JSON.stringify({ ok: false, reason: 'paused_prelaunch' }) };
+  // dry_run inspects region decisions without sending or writing review_requested, even when flags are off.
+  if (!dry && !EMAILS_LIVE) return { statusCode: 200, body: JSON.stringify({ ok: false, reason: 'paused_prelaunch' }) };
+  // Scheduled post-session review requests stay off unless REVIEW_REQUESTS_LIVE=true.
+  if (!dry && process.env.REVIEW_REQUESTS_LIVE !== 'true') return { statusCode: 200, body: JSON.stringify({ ok: false, reason: 'paused_review_requests' }) };
   if (!SB || !KEY) return { statusCode: 200, body: JSON.stringify({ ok: false, reason: 'not_configured' }) };
   const since = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
-  let sent = 0;
+  let sent = 0, would = 0, skipped = 0; const reasons = {}; const samples = { allowed: [], skipped: [] };
   try {
     // group class / session attendees
     const bks = await sb(`bookings?status=eq.Attended&review_requested=eq.false&class_date=gte.${since}&select=id,client_id,class_name`);
     for (const b of (bks || [])) {
       if (b.client_id) {
+        const gate = await reviewGate(b.client_id);
         const c = await sb(`clients?id=eq.${b.client_id}&select=email,first_name`);
         const em = c && c[0] && c[0].email;
-        if (em) { await sendEmail(em, 'How was your Refine session?', reviewEmail(c[0].first_name, b.class_name, '')); sent++; }
+        if (!gate.allow) {
+          skipped++; reasons[gate.reason] = (reasons[gate.reason] || 0) + 1;
+          if (samples.skipped.length < 3) samples.skipped.push({ email: em ? redactEmail(em) : null, reason: gate.reason });
+        } else if (em && dry) {
+          would++; reasons[gate.reason] = (reasons[gate.reason] || 0) + 1;
+          if (samples.allowed.length < 3) samples.allowed.push({ email: redactEmail(em), reason: gate.reason });
+        } else if (em) {
+          await sendEmail(em, 'How was your Refine session?', reviewEmail(c[0].first_name, b.class_name, '')); sent++;
+        }
       }
-      await sb(`bookings?id=eq.${b.id}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ review_requested: true }) });
+      if (!dry) await sb(`bookings?id=eq.${b.id}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ review_requested: true }) });
     }
     // private lessons
     const appts = await sb(`appointments?status=eq.Attended&review_requested=eq.false&date=gte.${since}&select=id,client_id,lesson_type,coach`);
     for (const a of (appts || [])) {
       if (a.client_id) {
+        const gate = await reviewGate(a.client_id);
         const c = await sb(`clients?id=eq.${a.client_id}&select=email,first_name`);
         const em = c && c[0] && c[0].email;
         const label = a.lesson_type === 'private_gk' ? 'Goalkeeper Lesson' : 'Private Lesson';
-        if (em) { await sendEmail(em, 'How was your Refine session?', reviewEmail(c[0].first_name, label, a.coach)); sent++; }
+        if (!gate.allow) {
+          skipped++; reasons[gate.reason] = (reasons[gate.reason] || 0) + 1;
+          if (samples.skipped.length < 3) samples.skipped.push({ email: em ? redactEmail(em) : null, reason: gate.reason });
+        } else if (em && dry) {
+          would++; reasons[gate.reason] = (reasons[gate.reason] || 0) + 1;
+          if (samples.allowed.length < 3) samples.allowed.push({ email: redactEmail(em), reason: gate.reason });
+        } else if (em) {
+          await sendEmail(em, 'How was your Refine session?', reviewEmail(c[0].first_name, label, a.coach)); sent++;
+        }
       }
-      await sb(`appointments?id=eq.${a.id}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ review_requested: true }) });
+      if (!dry) await sb(`appointments?id=eq.${a.id}`, { method: 'PATCH', prefer: 'return=minimal', body: JSON.stringify({ review_requested: true }) });
     }
-    return { statusCode: 200, body: JSON.stringify({ ok: true, sent }) };
+    return { statusCode: 200, body: JSON.stringify({ ok: true, dry_run: dry, sent, would_send: would, skipped_region: skipped, reasons, samples, region: policyProbe(process.env) }) };
   } catch (e) {
     return { statusCode: 500, body: JSON.stringify({ ok: false, error: String(e) }) };
   }
