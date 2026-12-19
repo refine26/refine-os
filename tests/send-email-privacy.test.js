@@ -325,7 +325,10 @@ function testUiComposer() {
   assert.ok(!/insert\(\{subject:c\.subject[\s\S]{0,80}test/.test(ops), 'test send must not write a broadcast log');
   assert.ok(ops.includes('sent_count'), 'broadcast UI must use accurate sent_count');
   assert.ok(ops.includes('KR.bcHtml'), 'test and live broadcast must share HTML formatting');
-  assert.ok(html.includes('staff-ops.js?v=kr1630-3'), 'cache buster must pick up the new composer');
+  assert.ok(ops.includes('id="krBcPreview"'), 'composer must include a live HTML preview');
+  assert.ok(ops.includes('id="krBcCtaText"') && ops.includes('id="krBcCtaUrl"'), 'composer must include optional CTA fields');
+  assert.ok(html.includes('staff-ops.js?v=kr1630-4'), 'cache buster must pick up the new composer');
+  assert.ok(html.includes('broadcast-email.js?v=kr1630-4'), 'branded broadcast template helper must load');
   assert.ok(!/JSON\.stringify\(\{to:chunk,subject,html\}\)/.test(html), 'legacy Growth sender must not ignore send results');
 }
 
