@@ -44,7 +44,9 @@ function testParagraphsBulletsHeadingsUrlsBold() {
   assert.ok(html.includes('letter-spacing:.08em'), 'ALL-CAPS headings should render as navy section titles');
   assert.ok(html.includes('Morning technical class'));
   assert.ok(html.includes('Goalkeeper session'));
-  assert.ok(html.includes('border-radius:10px'), 'bullets should render as styled cards');
+  assert.ok(html.includes('border-radius:12px'), 'untitled bullet blocks should render as one dark card');
+  assert.ok(html.includes('background-color:#111827'), 'bullet lists should use the dark sports-brand card');
+  assert.ok(html.includes('border-radius:10px'), 'callouts should keep the existing rounded treatment');
   assert.ok(html.includes('href="https://booking.refinesoccer.com/#client"'));
   assert.ok(html.includes('booking.refinesoccer.com/<wbr>#<wbr>client</a>'));
   assert.ok(html.includes('href="https://refinesoccer.com/"') || html.includes('href="https://refinesoccer.com"'));
@@ -56,6 +58,59 @@ function testParagraphsBulletsHeadingsUrlsBold() {
   assert.ok(html.includes('color:#1e293b'));
   assert.ok(html.includes('href="https://refinesoccer.com"'));
   assert.ok(html.includes('max-width:600px'));
+}
+
+function testScheduleSectionFusesIntoDarkCard() {
+  const body = [
+    'Hi families,',
+    '',
+    'FIRST TIME JOINING US? YOUR FIRST SESSION IS FREE!',
+    '',
+    'HOLIDAY BREAK MORNING GROUP TECHNICAL CLASSES (60 MINUTES EACH)',
+    '- Class 1: 8:00–9:00 AM',
+    '- Class 2: 9:00–10:00 AM',
+    '- Days: Monday–Friday, December 21 – January 4 (closed Dec 24–25 and Jan 1)',
+    '- Location: 4S Ranch Sports Park',
+    '',
+    'Book at https://booking.refinesoccer.com/#client.',
+    '',
+    '- Bring **water** and check https://refinesoccer.com'
+  ].join('\n');
+  const html = BE.html(body, { subject: 'Holiday break classes' });
+  const cardCount = (html.match(/border-radius:12px;overflow:hidden;border:1px solid #1E293B;background-color:#111827/g) || []).length;
+  assert.strictEqual(cardCount, 2, 'heading+bullets and the later untitled list should each be one dark card');
+  assert.ok(html.includes('background-color:#2E7DFF'), 'card should have the electric blue top stripe');
+  assert.ok(html.includes('background-color:#0A0B0D'), 'fused heading should sit in the dark header band');
+  assert.ok(html.includes('HOLIDAY BREAK MORNING GROUP TECHNICAL CLASSES'));
+  assert.ok(!html.includes('HOLIDAY BREAK MORNING GROUP TECHNICAL CLASSES (60 MINUTES EACH)'), 'parenthetical should split into a badge');
+  assert.ok(html.includes('60 MINUTES EACH'));
+  assert.ok(html.includes('background-color:#172554'), 'duration should render as a blue-tinted pill');
+  assert.ok(html.includes('CLASS 1') || html.includes('Class 1'), 'class labels should appear in the card');
+  assert.ok(html.includes('8:00–9:00 AM'));
+  assert.ok(html.includes('9:00–10:00 AM'));
+  assert.ok(html.includes('width="50%"'), 'short Class 1 / Class 2 values should sit in a 2-column table');
+  assert.ok(html.includes('background-color:#1A2332'), 'class times should use elevated dark stat tiles');
+  assert.ok(html.includes('Monday–Friday, December 21 – January 4 (closed Dec 24–25 and Jan 1)'));
+  assert.ok(html.includes('4S Ranch Sports Park'));
+  assert.ok(html.includes('color:#60A5FA'), 'structured labels should use the light blue micro-label color');
+  assert.ok(html.includes('FIRST TIME JOINING US? YOUR FIRST SESSION IS FREE!'));
+  assert.ok(html.includes('background:#eef4ff'), 'callout boxes must stay intact');
+  assert.ok(html.includes('Hi families,'));
+  assert.ok(html.includes('href="https://booking.refinesoccer.com/#client"'));
+  assert.ok(html.includes('Bring <strong style="font-weight:700;color:#FFFFFF">water</strong>'));
+  assert.ok(html.includes('color:#93C5FD'), 'links inside the dark card should use the light blue link color');
+  assert.ok(!html.includes('background:#f8fafc'), 'old per-bullet white cards should be gone');
+  assert.ok(html.includes('https://booking.refinesoccer.com/logo.png'));
+
+  const escaped = BE.html('SCHEDULE\n- Location: <script>alert(1)</script>\n- Note: A & B');
+  assert.ok(!escaped.includes('<script>alert(1)</script>'));
+  assert.ok(escaped.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(escaped.includes('A &amp; B'));
+
+  const blankBetween = BE.renderBody('WEEKNIGHT SESSIONS\n\n- Class 1: 5:00–6:00 PM\n- Class 2: 6:00–7:00 PM');
+  assert.ok(blankBetween.includes('WEEKNIGHT SESSIONS'));
+  assert.ok(blankBetween.includes('background-color:#0A0B0D'), 'a blank line between heading and bullets should still fuse the card');
+  assert.ok(blankBetween.includes('width="50%"'));
 }
 
 function testOptionalCta() {
@@ -94,7 +149,7 @@ function testComposerAndSendPaths() {
   assert.ok(ops.includes('RefineBroadcast.html'));
   assert.ok(ops.includes('KR.bcSend=async function(){') && ops.includes('html:c.html,text:c.text'), 'live broadcast must send branded html + text');
   assert.ok(ops.includes('KR.bcTest=async function(){') && ops.includes('html:c.html,text:c.text,test:true'), 'test send must use the same branded html + text');
-  assert.ok(page.includes('broadcast-email.js?v=kr1630-4'));
+  assert.ok(page.includes('broadcast-email.js?v=kr1630-5'));
   assert.ok(page.includes('staff-ops.js?v=kr1630-4'));
   const sendIdx = ops.indexOf('KR.bcSend=async function()');
   const testIdx = ops.indexOf('KR.bcTest=async function()');
@@ -110,6 +165,7 @@ async function main() {
   const tests = [
     ['escapes HTML and blocks XSS', testEscapesHtmlAndXss],
     ['renders paragraphs, bullets, headings, URLs, and bold', testParagraphsBulletsHeadingsUrlsBold],
+    ['fuses schedule headings and bullets into one dark card', testScheduleSectionFusesIntoDarkCard],
     ['optional CTA button renders only when valid', testOptionalCta],
     ['composer preview and both send paths use the template', testComposerAndSendPaths]
   ];

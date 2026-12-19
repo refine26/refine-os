@@ -328,7 +328,7 @@ function testUiComposer() {
   assert.ok(ops.includes('id="krBcPreview"'), 'composer must include a live HTML preview');
   assert.ok(ops.includes('id="krBcCtaText"') && ops.includes('id="krBcCtaUrl"'), 'composer must include optional CTA fields');
   assert.ok(html.includes('staff-ops.js?v=kr1630-4'), 'cache buster must pick up the new composer');
-  assert.ok(html.includes('broadcast-email.js?v=kr1630-4'), 'branded broadcast template helper must load');
+  assert.ok(html.includes('broadcast-email.js?v=kr1630-5'), 'branded broadcast template helper must load');
   assert.ok(!/JSON\.stringify\(\{to:chunk,subject,html\}\)/.test(html), 'legacy Growth sender must not ignore send results');
 }
 
