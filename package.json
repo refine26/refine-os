@@ -2,7 +2,7 @@
   "name": "refine-os",
   "version": "1.0.0",
   "scripts": {
-    "test": "node tests/send-email-privacy.test.js"
+    "test": "node tests/send-email-privacy.test.js && node tests/broadcast-email.test.js"
   },
   "dependencies": {
     "web-push": "^3.6.7"
