@@ -5963,14 +5963,18 @@ async function sendBroadcast(){
   if(!emails.length){alert('No clients in that segment.');return;}
   if(!confirm(`Send "${subject}" to ${emails.length} client(s)?`))return;
   const html=`<div style="font-family:system-ui,sans-serif;line-height:1.6">${esc(body).replace(/\n/g,'<br>')}<p style="color:#888;font-size:12px;margin-top:20px">Refine Soccer Training</p></div>`;
-  // batch in chunks of 50 (Resend per-call recipient cap)
-  let sent=0;
+  const text=`${body}\n\nRefine Soccer Training`;
+  // send-email delivers one private copy per address; chunk so each function call stays inside the timeout.
+  let sent=0,failed=0;
   for(let i=0;i<emails.length;i+=50){const chunk=emails.slice(i,i+50);
-    try{await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:chunk,subject,html})});sent+=chunk.length;}catch(e){}
+    try{const resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:chunk,subject,html,text})})).json();
+      if(resp&&resp.sent_count!=null){sent+=Number(resp.sent_count)||0;failed+=Number(resp.failed_count)||0;}
+      else if(resp&&resp.sent)sent+=chunk.length;else failed+=chunk.length;
+    }catch(e){failed+=chunk.length;}
   }
-  try{await sb.from('broadcasts').insert({subject,body,segment:seg,recipients:emails.length,sent_by:'staff'});}catch(e){}
+  try{await sb.from('broadcasts').insert({subject,body,segment:seg,recipients:sent,sent_by:'staff'});}catch(e){}
   closeModal();renderGrowth();
-  alert(`Queued to ${emails.length} client(s). (They receive email once your Resend key is live in Netlify.)`);
+  alert(`Sent ${sent} private email(s)${failed?` (${failed} failed)`:''}. Each recipient only sees their own address.`);
 }
 async function growthList(kind){
   const d={low:window.__growthData.lowBal,owed:window.__growthData.owedRows}[kind];
@@ -10028,7 +10032,7 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 </script>
 <input type="file" id="avatarFile" accept="image/*" hidden autocomplete="off">
 <script src="coach-app.js"></script><!-- Refine coach mobile (phase 1): must load after the main script -->
-<script src="staff-ops.js?v=kr1630-2"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="staff-ops.js?v=kr1630-3"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>
