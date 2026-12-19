@@ -1,1 +1,11 @@
-{ "name": "refine-os", "version": "1.0.0", "dependencies": { "web-push": "^3.6.7" } }
+{
+  "name": "refine-os",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node tests/send-email-privacy.test.js"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}
+

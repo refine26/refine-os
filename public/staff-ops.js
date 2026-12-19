@@ -575,6 +575,7 @@ renderMessagingTable=async function(){await KR.orig.renderMessagingTable.apply(t
     '<div class="grid2"><div class="field"><label>Segment'+staffLocHint()+'</label><select id="krBcSeg" onchange="state.krBc.seg=this.value;KR.bcCount()">'+KR.SEGS.map(function(s){return '<option value="'+s[0]+'" '+(B.seg===s[0]?'selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></div><div class="field"><label>Recipients</label><div id="krBcN" class="kr-bcn">…</div></div></div>'+
     '<div class="field" style="margin-top:8px"><label>Subject</label><input type="text" id="krBcSubj" maxlength="150" value="'+esc(dr.subject||'')+'" oninput="KR.bcDraft()"></div>'+
     '<div class="field" style="margin-top:8px"><label>Message</label><textarea id="krBcBody" style="min-height:110px" oninput="KR.bcDraft()">'+esc(dr.body||'')+'</textarea></div>'+
+    '<div class="field" style="margin-top:10px"><label>Send test email</label><div class="kr-bc-test"><input type="email" id="krBcTestTo" value="'+esc((typeof AUTH_EMAIL==='string'&&AUTH_EMAIL)||'')+'" placeholder="you@refinesoccer.com" autocomplete="email"><button class="btn" id="krBcTestBtn" onclick="KR.bcTest()">Send test email</button></div><div class="hint" id="krBcTestStatus" style="margin-top:6px">Sends one private copy of this subject and message to that address only. Families are not emailed, and this is not saved as a broadcast.</div></div>'+
     '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="KR.bcPreview()">Preview recipients</button><button class="btn" onclick="KR.bcCopy()">Copy emails</button><button class="btn btn-primary" id="krBcSend" disabled onclick="KR.bcSend()">Send — paused</button></div>'+
     '<div class="hint" id="krBcNote" style="margin-top:8px">Sending is disabled while client email is paused (EMAILS_LIVE off). Your draft is kept on this device.</div></div></div>');
   KR.bcCount();KR.bcStatus();};
@@ -588,11 +589,37 @@ KR.bcStatus=async function(){var el=document.getElementById('krBcLive'),btn=docu
   if(note&&d.live)note.textContent='Client email is live. Owners only; you’ll confirm the recipient count before anything is sent.';};
 KR.bcPreview=function(){var r=KR._bcRows||[];KR.modal('Recipients — '+esc((KR.SEGS.find(function(s){return s[0]===state.krBc.seg;})||[])[1]||'')+' ('+r.length+')','<div class="kr-table-wrap" style="max-height:50vh"><table class="kr-table"><tbody>'+r.slice(0,300).map(function(x){return '<tr><td>'+esc(x.name)+'</td><td>'+esc(x.email)+'</td><td>'+(x.location?KR.region(x.location):'')+'</td></tr>';}).join('')+'</tbody></table></div>'+(r.length>300?'<div class="hint">…and '+(r.length-300)+' more</div>':''),'<button class="btn" onclick="closeModal()">Close</button>',560);};
 KR.bcCopy=function(){var e=(KR._bcRows||[]).map(function(x){return String(x.email).trim().toLowerCase();});KR.copy(e.join(', '),e.length+' emails');};
+KR.bcHtml=function(b){return '<div style="font-family:system-ui,sans-serif;line-height:1.6">'+esc(b).replace(/\n/g,'<br>')+'<p style="color:#888;font-size:12px;margin-top:20px">Refine Soccer Training</p></div>';};
+KR.bcText=function(b){return String(b||'')+'\n\nRefine Soccer Training';};
+KR.bcCompose=function(){var s=((document.getElementById('krBcSubj')||{}).value||'').trim(),b=((document.getElementById('krBcBody')||{}).value||'').trim();return {subject:s,body:b,html:KR.bcHtml(b),text:KR.bcText(b)};};
+KR.bcApplyCounts=function(resp,chunkLen,acc){acc=acc||{sent:0,failed:0,skipped:0};chunkLen=chunkLen||0;
+  if(!resp){acc.failed+=chunkLen;return acc;}
+  if(resp.sent_count!=null){acc.sent+=Number(resp.sent_count)||0;acc.failed+=Number(resp.failed_count)||0;acc.skipped+=((resp.skipped)||[]).length;return acc;}
+  if(resp.sent)acc.sent+=chunkLen;else acc.failed+=chunkLen;return acc;};
 KR.bcSend=async function(){if(!KR._bcLive)return alert('Client email is paused (EMAILS_LIVE off). Nothing was sent.');if(!(await KR.isOwner()))return alert('Only owners can send a broadcast.');
-  var s=(document.getElementById('krBcSubj')||{}).value||'',b=(document.getElementById('krBcBody')||{}).value||'';s=s.trim();b=b.trim();if(!s||!b)return alert('Add a subject and message.');var r=KR._bcRows||[];if(!r.length)return alert('No recipients.');
-  if(!confirm('Send “'+s+'” to '+r.length+' clients? This emails real clients.'))return;var html='<div style="font-family:system-ui,sans-serif;line-height:1.6">'+esc(b).replace(/\n/g,'<br>')+'<p style="color:#888;font-size:12px;margin-top:20px">Refine Soccer Training</p></div>';var sent=0;
-  for(var i=0;i<r.length;i+=50){var chunk=r.slice(i,i+50).map(function(x){return x.email;});try{var resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:chunk,subject:s,html:html})})).json();if(resp&&resp.sent)sent+=chunk.length;}catch(e){}}
-  try{await sb.from('broadcasts').insert({subject:s,body:b,segment:state.krBc.seg,recipients:sent,sent_by:AUTH_EMAIL||'staff'});}catch(e){}KR.toast('Broadcast',sent+' sent');};
+  var c=KR.bcCompose();if(!c.subject||!c.body)return alert('Add a subject and message.');var r=KR._bcRows||[];if(!r.length)return alert('No recipients.');
+  if(!confirm('Send “'+c.subject+'” to '+r.length+' clients? This emails real clients. Each family gets a private copy and cannot see other recipients.'))return;
+  var acc={sent:0,failed:0,skipped:0},btn=document.getElementById('krBcSend');if(btn){btn.disabled=true;btn.textContent='Sending…';}
+  for(var i=0;i<r.length;i+=50){var chunk=r.slice(i,i+50).map(function(x){return x.email;});
+    try{var resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:chunk,subject:c.subject,html:c.html,text:c.text})})).json();KR.bcApplyCounts(resp,chunk.length,acc);}
+    catch(e){acc.failed+=chunk.length;}}
+  if(btn){btn.disabled=!KR._bcLive;btn.textContent=KR._bcLive?'Send broadcast':'Send — paused';}
+  try{await sb.from('broadcasts').insert({subject:c.subject,body:c.body,segment:state.krBc.seg,recipients:acc.sent,sent_by:AUTH_EMAIL||'staff'});}catch(e){}
+  var msg=acc.sent+' sent';if(acc.failed)msg+=' • '+acc.failed+' failed';if(acc.skipped)msg+=' • '+acc.skipped+' skipped';
+  KR.toast('Broadcast',msg,!acc.failed);if(acc.failed)alert('Broadcast finished with errors: '+msg+'. Check the recipient list and try the failed families again.');};
+KR.bcTest=async function(){var c=KR.bcCompose();if(!c.subject||!c.body)return alert('Add a subject and message.');
+  var to=((document.getElementById('krBcTestTo')||{}).value||'').trim();if(!to||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))return alert('Enter a valid test email address.');
+  var st=document.getElementById('krBcTestStatus'),btn=document.getElementById('krBcTestBtn');if(st)st.textContent='Sending test email…';if(btn)btn.disabled=true;
+  try{var resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:[to],subject:c.subject,html:c.html,text:c.text,test:true})})).json();
+    var line='';
+    if(resp&&resp.sent)line='✅ Test email sent to '+to+'. Families were not emailed.';
+    else if(resp&&resp.reason==='email_not_configured')line='⚠️ Resend is not configured yet.';
+    else if(resp&&resp.reason==='paused_prelaunch')line='⏸️ Client email is paused (EMAILS_LIVE off). Nothing was sent. Set EMAIL_TEST_TO or go live to receive a test.';
+    else if(resp&&resp.reason==='blocked_region')line='⚠️ That address is blocked by the region / allowlist rules.';
+    else line='⚠️ '+(resp&&(resp.error||resp.reason)||'Test email failed.');
+    if(st)st.textContent=line;KR.toast('Test email',line,!!(resp&&resp.sent));
+  }catch(e){if(st)st.textContent='⚠️ Could not send the test email.';KR.toast('Test email','Could not send',false);}
+  if(btn)btn.disabled=false;};
 // Old Growth modal path: route to the new card; never send while paused.
 broadcastModal=function(){KR.gotoBroadcast();};window.broadcastModal=broadcastModal;
 KR.orig.sendBroadcast=sendBroadcast;sendBroadcast=async function(){alert('Broadcast moved to Messaging → Email broadcast. Sending is paused while EMAILS_LIVE is off.');};window.sendBroadcast=sendBroadcast;
@@ -969,7 +996,7 @@ KR.offerCancel=async function(i){var o=KR._offRows[i];if(!o)return;if(!KR.offer.
 '@media (max-width:760px){.monthbody .mcell .kr-mi,.monthbody .mcell .kr-more{display:none}.kr-agenda{display:block;margin-top:12px}.kr-ag-day{margin-bottom:10px}.kr-ag-h{font-weight:700;font-size:13px;margin-bottom:2px;cursor:pointer}.kr-agenda .kr-mi{font-size:13px;white-space:normal;padding:5px 8px}}',
 '.kr-ci-head{display:flex;gap:6px;align-items:center}.kr-ci-head input[type=date]{padding:6px 8px;border:1px solid var(--line,#e3e7ef);border-radius:8px}.kr-search{width:100%;padding:10px 12px;border:1px solid var(--line,#e3e7ef);border-radius:10px;font-size:15px}',
 '.kr-ci-card{margin-bottom:12px}.kr-ci-row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f3f7;flex-wrap:wrap}.kr-ci-nm{flex:1;min-width:140px;font-weight:600}.kr-ci-st{min-width:100px}',
-'#krBcSend:disabled,.kr-sellcart .btn:disabled{opacity:.5;cursor:not-allowed}.kr-sellcart .cart-b{max-height:none;overflow:visible}.field label.kr-radio,.kr-radio{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:14px;font-weight:500;text-transform:none;letter-spacing:0;color:inherit;cursor:pointer}.field .kr-radio input[type=radio],.kr-radio input[type=radio]{width:auto;min-width:0;height:auto;flex:0 0 auto;margin:0;padding:0}.kr-radio.dis{opacity:.5}.pos-item.kr-dis{opacity:.5}.kr-sdnote{margin:8px 0}',
+'#krBcSend:disabled,#krBcTestBtn:disabled,.kr-sellcart .btn:disabled{opacity:.5;cursor:not-allowed}.kr-bc-test{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.kr-bc-test input[type=email]{flex:1;min-width:180px;max-width:360px}.kr-sellcart .cart-b{max-height:none;overflow:visible}.field label.kr-radio,.kr-radio{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:14px;font-weight:500;text-transform:none;letter-spacing:0;color:inherit;cursor:pointer}.field .kr-radio input[type=radio],.kr-radio input[type=radio]{width:auto;min-width:0;height:auto;flex:0 0 auto;margin:0;padding:0}.kr-radio.dis{opacity:.5}.pos-item.kr-dis{opacity:.5}.kr-sdnote{margin:8px 0}',
 '.kr-chiprow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}.kr-chip{border:1px solid var(--line,#e3e7ef);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer}.kr-chip.on{background:#111;color:#fff;border-color:#111}.kr-sep{width:1px;height:20px;background:#e3e7ef;margin:0 4px}',
 '.kr-barcell{width:90px}.kr-bar{display:inline-block;height:8px;border-radius:4px;background:#2e7dff;min-width:2px}.kr-up{color:#15803d;font-weight:700}.kr-down{color:#b91c1c;font-weight:700}.kr-flag{font-size:10px;background:#fff3cd;color:#8a5a00;border-radius:999px;padding:1px 6px;margin-left:4px;white-space:nowrap}.kr-flag.cold{background:#f1f3f7;color:#6b7280}',
 '.kr-segs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:16px}.kr-seg-n{font-size:26px;font-weight:800}',
