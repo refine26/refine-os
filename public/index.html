@@ -547,6 +547,14 @@ body.authbg .login-wrap{margin-top:8vh;border:none;box-shadow:0 24px 70px rgba(0
 .rb-player .rb-pc{font-size:11px;font-weight:700;color:var(--blue-d);background:#eef2fe;padding:2px 7px;border-radius:10px}
 .rb-player.rb-add .rb-av{background:#fff;color:var(--ink-2);border:1px dashed var(--ink-3)}
 .rb-credits{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:12px}
+@media(max-width:430px){
+  .cportal[data-region="SD"] .rb-credits{position:sticky;top:calc(var(--tb-h, 60px) + 6px);z-index:8;background:#fff;box-shadow:var(--shadow)}
+  .cportal[data-region="SD"] .rb-credits .btn,.cportal[data-region="SD"] .rb-credits .btn-sm,.cportal[data-region="SD"] .cclass .btn,.cportal[data-region="SD"] .pkg .btn,.cportal[data-region="SD"] .rb-pack .btn{min-height:44px;padding:10px 14px}
+  .cportal[data-region="SD"] .rb-chip,.cportal[data-region="SD"] .rb-day,.cportal[data-region="SD"] .rb-player{min-height:44px}
+  .cportal[data-region="SD"] .rb-code-row{max-width:none}
+  .cportal[data-region="SD"] .rb-code-row input,.cportal[data-region="SD"] .rb-code-row .btn{min-height:44px;font-size:16px}
+  .cportal[data-region="SD"]{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+}
 .rb-cr-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
 .rb-cr-n{font-size:30px;font-weight:800;line-height:1;color:var(--blue);min-width:38px;text-align:center}
 .rb-cr-t{font-weight:700}
@@ -713,8 +721,10 @@ body.authbg .login-wrap{margin-top:8vh;border:none;box-shadow:0 24px 70px rgba(0
 .rb-fee-row.alt{color:#5a6478;font-size:13px}
 .rb-fee-row.disc{color:var(--green)}
 .rb-code{margin:0 0 12px;font-size:14px}
+.cportal[data-region="SD"] .rb-code:not(.on){padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .rb-code summary{cursor:pointer;color:var(--blue-d);font-weight:600;font-size:13px;padding:4px 0;list-style:none}
 .rb-code summary::-webkit-details-marker{display:none}
+.rb-code-lab{font-weight:700;font-size:13px;margin-bottom:6px}
 .rb-code-row{display:flex;gap:8px;margin-top:6px;max-width:420px}
 .rb-code-row input{flex:1;min-width:0;text-transform:uppercase}
 .rb-code.on{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;background:#f0fbf4;border:1px solid #bfe5cc;color:#14532d}
@@ -1224,6 +1234,8 @@ body.nav-drawer-open{position:fixed;left:0;right:0;width:100%;overflow:hidden}
         <a data-mod="store" role="menuitem" tabindex="0">Store</a>
         <a data-mod="discounts" role="menuitem" tabindex="0" hidden>Discount Codes</a>
         <a data-mod="messaging" role="menuitem" tabindex="0">Messaging</a>
+        <a data-mod="staffdash" role="menuitem" tabindex="0">Staff &amp; coaches</a>
+        <a data-mod="autocomms" role="menuitem" tabindex="0">Auto-comms</a>
         <a data-mod="reports" role="menuitem" tabindex="0">Reports</a>
         <a data-mod="setup" role="menuitem" tabindex="0">Setup</a>
       </div>
@@ -1385,6 +1397,8 @@ function render(){
   if(state.mod==="pos"){ renderPOS(); return; }
   if(state.mod==="discounts"){ if(window.KR&&KR.renderDiscounts){KR.renderDiscounts();}else{goClients();} return; }
   if(state.mod==="messaging"){ renderMessaging(); return; }
+  if(state.mod==="staffdash"){ if(window.KR&&KR.renderStaffDash){KR.renderStaffDash();}else{renderPlaceholder();} return; }
+  if(state.mod==="autocomms"){ if(window.KR&&KR.renderAutoComms){KR.renderAutoComms();}else{renderPlaceholder();} return; }
   renderPlaceholder();
 }
 
@@ -2767,7 +2781,7 @@ async function renderClientLive(){
   const root=app&&app.querySelector(':scope > .cportal');
   const reuse=!!(root&&CLIVE&&document.getElementById('cbody')&&root.getAttribute('data-chrome')===chrome);
   if(!reuse){
-  app.innerHTML=`<div class="cportal" data-chrome="${esc(chrome)}">
+  app.innerHTML=`<div class="cportal" data-chrome="${esc(chrome)}" data-region="${CLIVE&&typeof locIsSD==='function'&&locIsSD(CLIVE.location)?'SD':'KC'}">
     <div class="chero">
       <img src="logo.png" alt="Refine Soccer Training — Home" onclick="goHome()" style="height:42px;cursor:pointer" title="Home" onerror="this.outerHTML='<div class=&quot;brand&quot; onclick=&quot;goHome()&quot; style=&quot;font-size:20px;cursor:pointer&quot;>REFINE<span class=&quot;dot&quot;>SOCCER</span></div>'">
       <div class="chero-right">
@@ -9545,8 +9559,12 @@ async function cliveCodePreview(code,pid,productId,kind){
 function cliveCodeBox(where,productId,pid){
   const c=cliveCodeOn(pid||undefined);
   const arg=`'${where}','${jsa(productId||'')}','${jsa(pid||'')}'`;
-  if(c)return `<div class="rb-code on"><span>🏷️ <strong>${esc(c.code)}</strong> · ${esc(cliveCodeLabel(c))} applied</span><button class="rb-link" onclick="cliveCodeClear(${arg})">Remove</button></div>`;
-  return `<div class="rb-code"><details><summary>Have a code?</summary><div class="rb-code-row"><input type="text" id="cliveCodeIn_${where}" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" aria-label="Discount code" onkeydown="if(event.key==='Enter'){event.preventDefault();cliveCodeApply(${arg})}"><button class="btn" id="cliveCodeBtn_${where}" onclick="cliveCodeApply(${arg})">Apply</button></div><div class="hint" id="cliveCodeMsg_${where}" role="status" aria-live="polite"></div></details></div>`;
+  const sd=typeof cliveLoc==='function'&&cliveLoc()==='SD';
+  if(c)return sd
+    ? `<div class="rb-code on"><span>🏷️ <strong>${esc(c.code)}</strong> · ${esc(cliveCodeLabel(c))} applied — discounted prices are shown below</span><button class="rb-link" onclick="cliveCodeClear(${arg})">Remove</button></div>`
+    : `<div class="rb-code on"><span>🏷️ <strong>${esc(c.code)}</strong> · ${esc(cliveCodeLabel(c))} applied</span><button class="rb-link" onclick="cliveCodeClear(${arg})">Remove</button></div>`;
+  if(!sd)return `<div class="rb-code"><details><summary>Have a code?</summary><div class="rb-code-row"><input type="text" id="cliveCodeIn_${where}" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" aria-label="Discount code" onkeydown="if(event.key==='Enter'){event.preventDefault();cliveCodeApply(${arg})}"><button class="btn" id="cliveCodeBtn_${where}" onclick="cliveCodeApply(${arg})">Apply</button></div><div class="hint" id="cliveCodeMsg_${where}" role="status" aria-live="polite"></div></details></div>`;
+  return `<div class="rb-code"><div class="rb-code-lab">Discount code</div><div class="rb-code-row"><input type="text" id="cliveCodeIn_${where}" placeholder="NEWYEAR10" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" aria-label="Discount code" onkeydown="if(event.key==='Enter'){event.preventDefault();cliveCodeApply(${arg})}"><button class="btn btn-primary" id="cliveCodeBtn_${where}" onclick="cliveCodeApply(${arg})">Apply</button></div><div class="hint" id="cliveCodeMsg_${where}" role="status" aria-live="polite">Enter a code to see the discounted total right away.</div></div>`;
 }
 async function cliveCodeApply(where,productId,pid){
   const inp=document.getElementById('cliveCodeIn_'+where),msg=document.getElementById('cliveCodeMsg_'+where),btn=document.getElementById('cliveCodeBtn_'+where);
@@ -10032,8 +10050,10 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 </script>
 <input type="file" id="avatarFile" accept="image/*" hidden autocomplete="off">
 <script src="coach-app.js"></script><!-- Refine coach mobile (phase 1): must load after the main script -->
-<script src="broadcast-email.js?v=kr1630-5"></script>
-<script src="staff-ops.js?v=kr1630-4"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="broadcast-email.js?v=kr1630-7"></script>
+<script src="broadcast-merge.js?v=kr1630-7"></script>
+<script src="staff-ops.js?v=kr1630-7"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="staff-plus.js?v=kr1630-7"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>
