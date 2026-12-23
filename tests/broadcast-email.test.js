@@ -149,16 +149,21 @@ function testComposerAndSendPaths() {
   assert.ok(ops.includes('RefineBroadcast.html'));
   assert.ok(ops.includes('KR.bcSend=async function(){') && ops.includes('html:c.html,text:c.text'), 'live broadcast must send branded html + text');
   assert.ok(ops.includes('KR.bcTest=async function(){') && ops.includes('html:c.html,text:c.text,test:true'), 'test send must use the same branded html + text');
-  assert.ok(page.includes('broadcast-email.js?v=kr1630-5'));
-  assert.ok(page.includes('staff-ops.js?v=kr1630-4'));
+  assert.ok(page.includes('broadcast-email.js?v=kr1630-6'));
+  assert.ok(page.includes('staff-ops.js?v=kr1630-6'));
+  assert.ok(page.includes('broadcast-merge.js?v=kr1630-6'));
+  assert.ok(ops.includes('{{first_name}}') || ops.includes('RefineBroadcastMerge'));
+  assert.ok(ops.includes('Preview recipient list'));
+  assert.ok(ops.includes("['active30'"));
   const sendIdx = ops.indexOf('KR.bcSend=async function()');
   const testIdx = ops.indexOf('KR.bcTest=async function()');
   assert.ok(sendIdx > 0 && testIdx > sendIdx);
   const sendFn = ops.slice(sendIdx, testIdx);
   const testFn = ops.slice(testIdx, ops.indexOf('broadcastModal=', testIdx));
   assert.ok(sendFn.includes('KR.bcCompose()'), 'live send must compose through KR.bcCompose');
-  assert.ok(testFn.includes('KR.bcCompose()'), 'test send must compose through KR.bcCompose');
-  assert.ok(sendFn.includes('to:chunk'), 'privacy chunking from PR #1 must stay in place');
+  assert.ok(testFn.includes('KR.bcCompose('), 'test send must compose through KR.bcCompose');
+  assert.ok(sendFn.includes('messages:messages'), 'personalized broadcast must send one private payload per family');
+  assert.ok(sendFn.includes('i+=50'), 'privacy chunking from PR #1 must stay in place');
 }
 
 async function main() {

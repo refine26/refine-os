@@ -554,67 +554,123 @@ KR.growthSegments=async function(){var body=document.getElementById('growthBody'
   KR.segment('top').then(function(r){put('krSegTop',r.length+(KR._topName?'<div class="hint" style="font-size:11px;font-weight:400">'+esc(KR._topName)+'</div>':''));}).catch(function(){put('krSegTop','—');});};
 }
 /* ===================== #26 Email broadcast in Messaging (build-only; sending disabled while EMAILS_LIVE is off) ===================== */
-KR.SEGS=[['all','All clients'],['apass','Active pass holders'],['amem','Active members'],['prospect','Prospects'],['inactive','Inactive members & pass holders'],['low','Low on credits (≤3)'],['lapsed','Lapsed 30+ days'],['leads','New leads this week'],['top','Top-selling package buyers (90d)'],['owed','Clients who owe a balance']];
-KR.segment=async function(seg){var d30=KR.daysAgo(30);var rows=[];var root=function(c){return {id:c.id,name:KR.nm(c),email:c.email,location:c.location};};
-  if(seg==='low'){rows=(await KR.lowRows()).map(function(f){return root(f.root);});}
-  else if(seg==='lapsed'){var o=await KR.outreachData();rows=o.filter(function(r){return staffLocMatches(r.c.location)&&((r.fam&&(r.fam.credits>0||r.fam.member))||r.lastVisit)&&(!r.lastVisit||r.lastVisit<d30);}).map(function(r){return root(r.c);});}
-  else if(seg==='leads'){var r=await sb.from('web_leads').select('id,name,email,location,created_at').gte('created_at',KR.daysAgo(7)).limit(1000);rows=((r&&r.data)||[]).filter(function(l){return staffLocMatches(l.location);}).map(function(l){return {id:l.id,name:l.name,email:l.email,location:l.location,lead:true};});}
+KR.SEGS=[
+  ['all','All clients'],
+  ['active30','Active — booked in last 30 days'],
+  ['lapsed30','Lapsed — 30+ days since last booking'],
+  ['never','Never booked / free intro unused'],
+  ['low01','Low credit balance (0–1 remaining)'],
+  ['pack','Active pack holders'],
+  ['apass','Active pass holders'],
+  ['amem','Active members'],
+  ['prospect','Prospects'],
+  ['inactive','Inactive members & pass holders'],
+  ['low','Low on credits (≤3)'],
+  ['lapsed','Lapsed 30+ days (visits)'],
+  ['leads','New leads this week'],
+  ['top','Top-selling package buyers (90d)'],
+  ['owed','Clients who owe a balance']
+];
+KR.bcLocOK=function(loc){var want=(state.krBc&&state.krBc.loc)||'header';
+  if(want==='SD')return KR.region(loc)==='SD';
+  if(want==='KC')return KR.region(loc)==='KC';
+  return staffLocMatches(loc);};
+KR.segment=async function(seg){var d30=KR.daysAgo(30);var rows=[];
+  var root=function(c,extra){extra=extra||{};return {id:c.id,name:KR.nm(c),first_name:c.first_name||'',last_name:c.last_name||'',email:c.email,location:c.location,credits:extra.credits,member:!!extra.member};};
+  var lastBook={}, bookedEver={};
+  var markBook=function(cid,d,F){if(!cid||!d)return;var c=F.byId[cid];var r=F.rootOf(c);var id=r&&r.id;if(!id)return;bookedEver[id]=1;if(!lastBook[id]||d>lastBook[id])lastBook[id]=d;};
+  if(seg==='low'){rows=(await KR.lowRows()).map(function(f){return root(f.root,{credits:f.credits,member:f.member});});}
+  else if(seg==='low01'){var F0=await KR.families();rows=Object.values(F0.fam).filter(function(f){return KR.bcLocOK(f.root.location)&&!f.member&&f.usable>0&&f.credits<=1;}).map(function(f){return root(f.root,{credits:f.credits});});}
+  else if(seg==='pack'){var Fp=await KR.families();rows=Object.values(Fp.fam).filter(function(f){return KR.bcLocOK(f.root.location)&&!f.member&&f.usable>0&&f.credits>0;}).map(function(f){return root(f.root,{credits:f.credits});});}
+  else if(seg==='active30'||seg==='lapsed30'||seg==='never'){
+    var Fa=await KR.families();var A=await KR.attendance();
+    A.bookings.forEach(function(b){if(!KR.isCancel(b.status))markBook(b.client_id,String(b.class_date||''),Fa);});
+    A.appts.forEach(function(a){if(!KR.isCancel(a.status))markBook(a.client_id,String(a.date||''),Fa);});
+    var introLeft={};
+    Fa.passes.forEach(function(p){if(!/intro|trial|free/i.test(p.purchase_option||p.type||''))return;if(!(Number(p.credits_remaining)>0))return;var holder=p.client_id?Fa.rootOf(Fa.byId[p.client_id]):Fa.byEmail[String(p.email||'').trim().toLowerCase()];if(holder)introLeft[holder.id]=1;});
+    rows=Fa.clients.filter(function(c){if(!KR.bcLocOK(c.location))return false;if(c.parent_id&&Fa.byId[c.parent_id])return false;return true;}).filter(function(c){
+      var last=lastBook[c.id]||null;
+      if(seg==='active30')return !!(last&&last>=d30);
+      if(seg==='lapsed30')return !!(bookedEver[c.id]&&(!last||last<d30));
+      return !bookedEver[c.id]||!!introLeft[c.id];
+    }).map(function(c){var f=Fa.fam[c.id];return root(c,{credits:f?f.credits:0,member:f&&f.member});});
+  }
+  else if(seg==='lapsed'){var o=await KR.outreachData();rows=o.filter(function(r){return KR.bcLocOK(r.c.location)&&((r.fam&&(r.fam.credits>0||r.fam.member))||r.lastVisit)&&(!r.lastVisit||r.lastVisit<d30);}).map(function(r){return root(r.c,{credits:r.fam&&r.fam.credits});});}
+  else if(seg==='leads'){var r=await sb.from('web_leads').select('id,name,email,location,created_at').gte('created_at',KR.daysAgo(7)).limit(1000);rows=((r&&r.data)||[]).filter(function(l){return KR.bcLocOK(l.location);}).map(function(l){return {id:l.id,name:l.name,first_name:String(l.name||'').split(' ')[0],last_name:String(l.name||'').split(' ').slice(1).join(' '),email:l.email,location:l.location,lead:true};});}
   else if(seg==='top'){var D=await KR.salesData();var since=KR.daysAgo(90);var cnt={};var pk=STOREITEMS();var isPk=function(n){var p=pk.find(function(x){return x.name.toLowerCase()===String(n||'').toLowerCase();});return p&&!p.recurring&&p.price>0;};
     D.tx.forEach(function(t){if(t.type!=='refund'&&String(t.date).slice(0,10)>=since&&isPk(t.item))cnt[t.item]=(cnt[t.item]||0)+1;});
     var top=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];})[0];KR._topName=top||'';if(!top)return [];var F=await KR.families();var ids=new Set();
-    D.tx.forEach(function(t){if(t.item===top&&String(t.date).slice(0,10)>=since&&t.client_id)ids.add(t.client_id);});rows=[...ids].map(function(id){return F.byId[id];}).filter(function(c){return c&&staffLocMatches(c.location);}).map(root);}
+    D.tx.forEach(function(t){if(t.item===top&&String(t.date).slice(0,10)>=since&&t.client_id)ids.add(t.client_id);});rows=[...ids].map(function(id){return F.byId[id];}).filter(function(c){return c&&KR.bcLocOK(c.location);}).map(function(c){return root(c);});}
   else{var F2=await KR.families();var t={apass:/^active pass/i,amem:/^active member/i,prospect:/^prospect/i,inactive:/^inactive/i}[seg];
-    rows=F2.clients.filter(function(c){if(!staffLocMatches(c.location))return false;if(c.parent_id&&F2.byId[c.parent_id])return false;if(seg==='owed')return Number(c.account_balance||0)>0;return !t||t.test(c.client_type||'');}).map(root);}
+    rows=F2.clients.filter(function(c){if(!KR.bcLocOK(c.location))return false;if(c.parent_id&&F2.byId[c.parent_id])return false;if(seg==='owed')return Number(c.account_balance||0)>0;return !t||t.test(c.client_type||'');}).map(function(c){var f=F2.fam[c.id];return root(c,{credits:f?f.credits:0,member:f&&f.member});});}
   var seen=new Set();return rows.filter(function(r){var e=String(r.email||'').trim().toLowerCase();if(!e||seen.has(e))return !e&&false;seen.add(e);return true;});};
 KR.gotoBroadcast=function(seg){state.krBc={seg:seg||'all'};state.mod='messaging';goStaff();};
 if(KR.flags.messaging){
 KR.orig.renderMessagingTable=renderMessagingTable;
 renderMessagingTable=async function(){await KR.orig.renderMessagingTable.apply(this,arguments);if(state.mod!=='messaging')return;
   var head=app.querySelector('.page-head');if(!head||document.getElementById('krBcCard'))return;var B=state.krBc=state.krBc||{seg:'all'};var dr={};try{dr=JSON.parse(localStorage.getItem('kr_bc_draft')||'{}');}catch(e){}
+  var locSel=B.loc||'header';
+  var tags=(window.RefineBroadcastMerge&&RefineBroadcastMerge.TAGS)||[];
   head.insertAdjacentHTML('afterend','<div class="card" id="krBcCard" style="margin-bottom:16px"><div class="card-h">Email broadcast<span class="hint" id="krBcLive" style="float:right">checking email status…</span></div><div class="card-b">'+
-    '<div class="grid2"><div class="field"><label>Segment'+staffLocHint()+'</label><select id="krBcSeg" onchange="state.krBc.seg=this.value;KR.bcCount()">'+KR.SEGS.map(function(s){return '<option value="'+s[0]+'" '+(B.seg===s[0]?'selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></div><div class="field"><label>Recipients</label><div id="krBcN" class="kr-bcn">…</div></div></div>'+
+    '<div class="grid2"><div class="field"><label>Audience'+staffLocHint()+'</label><select id="krBcSeg" onchange="state.krBc.seg=this.value;KR.bcCount()">'+KR.SEGS.map(function(s){return '<option value="'+s[0]+'" '+(B.seg===s[0]?'selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></div>'+
+    '<div class="field"><label>Location</label><select id="krBcLoc" onchange="state.krBc.loc=this.value;KR.bcCount()"><option value="header"'+(locSel==='header'?' selected':'')+'>Header switch ('+esc(KR.locLabel())+')</option><option value="SD"'+(locSel==='SD'?' selected':'')+'>San Diego only</option><option value="KC"'+(locSel==='KC'?' selected':'')+'>Kansas City only</option></select></div></div>'+
+    '<div class="field" style="margin-top:8px"><label>Recipients</label><div id="krBcN" class="kr-bcn">…</div><div class="hint" id="krBcSampleHint">Live preview uses a real sample recipient from this list.</div></div>'+
     '<div class="kr-bc-layout"><div>'+
     '<div class="field" style="margin-top:8px"><label>Subject</label><input type="text" id="krBcSubj" maxlength="150" value="'+esc(dr.subject||'')+'" oninput="KR.bcDraft()"></div>'+
-    '<div class="field" style="margin-top:8px"><label>Message</label><textarea id="krBcBody" style="min-height:140px" oninput="KR.bcDraft()" placeholder="Write the announcement. Blank lines make paragraphs. Start a line with - for a bullet. ALL-CAPS lines become section titles. **bold** and https:// links are styled automatically.">'+esc(dr.body||'')+'</textarea></div>'+
-    '<div class="hint" style="margin-top:6px">Optional: wrap words in **double asterisks** for bold. Lines that start with - or • become cards. Standalone ALL-CAPS lines become headings.</div>'+
+    '<div class="field" style="margin-top:8px"><label>Message</label><textarea id="krBcBody" style="min-height:140px" oninput="KR.bcDraft()" placeholder="Write the announcement. Use {{first_name}}, {{parent_greeting}}, and other merge tags. Blank lines make paragraphs. Start a line with - for a bullet.">'+esc(dr.body||'')+'</textarea></div>'+
+    '<div class="kr-merge-tags">'+tags.map(function(t){return '<button type="button" class="kr-chip" onclick="KR.bcInsertTag(\''+t.tag+'\')" title="'+esc(t.hint)+'">'+esc(t.tag)+'</button>';}).join('')+'</div>'+
+    '<div class="hint" style="margin-top:6px">Merge tags fill in per family. {{parent_greeting}} becomes “Hi Mr./Mrs. Lastname”, or “Hi Refine Family” when a last name is missing. Optional: **bold**, bullets, ALL-CAPS headings.</div>'+
     '<div class="grid2" style="margin-top:8px"><div class="field"><label>Button text <span class="hint">(optional)</span></label><input type="text" id="krBcCtaText" maxlength="40" value="'+esc(dr.ctaText||'')+'" placeholder="Book Your Session" oninput="KR.bcDraft()"></div>'+
-    '<div class="field"><label>Button URL <span class="hint">(optional)</span></label><input type="url" id="krBcCtaUrl" maxlength="300" value="'+esc(dr.ctaUrl||'')+'" placeholder="https://booking.refinesoccer.com/#client" oninput="KR.bcDraft()"></div></div>'+
+    '<div class="field"><label>Button URL <span class="hint">(optional)</span></label><input type="text" id="krBcCtaUrl" maxlength="300" value="'+esc(dr.ctaUrl||'')+'" placeholder="https://booking.refinesoccer.com/#client" oninput="KR.bcDraft()"></div></div>'+
     '<div class="field" style="margin-top:10px"><label>Send test email</label><div class="kr-bc-test"><input type="email" id="krBcTestTo" value="'+esc((typeof AUTH_EMAIL==='string'&&AUTH_EMAIL)||'')+'" placeholder="you@refinesoccer.com" autocomplete="email"><button class="btn" id="krBcTestBtn" onclick="KR.bcTest()">Send test email</button></div><div class="hint" id="krBcTestStatus" style="margin-top:6px">Sends one private copy of this subject and message to that address only. Families are not emailed, and this is not saved as a broadcast.</div></div>'+
-    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="KR.bcPreview()">Preview recipients</button><button class="btn" onclick="KR.bcCopy()">Copy emails</button><button class="btn btn-primary" id="krBcSend" disabled onclick="KR.bcSend()">Send — paused</button></div>'+
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" onclick="KR.bcPreview()">Preview recipient list</button><button class="btn" onclick="KR.bcCopy()">Copy emails</button><button class="btn btn-primary" id="krBcSend" disabled onclick="KR.bcSend()">Send — paused</button></div>'+
     '<div class="hint" id="krBcNote" style="margin-top:8px">Sending is disabled while client email is paused (EMAILS_LIVE off). Your draft is kept on this device.</div>'+
-    '</div><div class="kr-bc-preview-wrap"><div class="kr-bc-preview-h"><span>Live preview</span><span class="hint">This is the email families will see</span></div><iframe id="krBcPreview" class="kr-bc-preview" title="Broadcast email preview" sandbox="" referrerpolicy="no-referrer"></iframe></div></div></div></div>');
+    '</div><div class="kr-bc-preview-wrap"><div class="kr-bc-preview-h"><span>Live preview</span><span class="hint" id="krBcPreviewWho">This is the email families will see</span></div><iframe id="krBcPreview" class="kr-bc-preview" title="Broadcast email preview" sandbox="" referrerpolicy="no-referrer"></iframe></div></div></div></div>');
   KR.bcCount();KR.bcStatus();KR.bcPaintPreview();};
 window.renderMessagingTable=renderMessagingTable;
 KR.bcDraft=function(){try{localStorage.setItem('kr_bc_draft',JSON.stringify({subject:(document.getElementById('krBcSubj')||{}).value||'',body:(document.getElementById('krBcBody')||{}).value||'',ctaText:(document.getElementById('krBcCtaText')||{}).value||'',ctaUrl:(document.getElementById('krBcCtaUrl')||{}).value||''}));}catch(e){}KR.bcPaintPreview();};
 KR.bcOpts=function(){return {ctaText:((document.getElementById('krBcCtaText')||{}).value||'').trim(),ctaUrl:((document.getElementById('krBcCtaUrl')||{}).value||'').trim(),subject:((document.getElementById('krBcSubj')||{}).value||'').trim()};};
-KR.bcPaintPreview=function(){var f=document.getElementById('krBcPreview');if(!f)return;var c=KR.bcCompose();f.srcdoc=c.html;};
-KR.bcCount=async function(){var n=document.getElementById('krBcN');if(!n)return;n.textContent='counting…';try{var r=await KR.segment(state.krBc.seg);KR._bcRows=r;n.textContent=r.length+' with an email';}catch(e){n.textContent='—';KR.err('Couldn’t count recipients',e);}};
+KR.bcMerge=function(text,rec){if(window.RefineBroadcastMerge&&RefineBroadcastMerge.apply)return RefineBroadcastMerge.apply(text,rec);return String(text||'');};
+KR.bcSample=function(){if(window.RefineBroadcastMerge&&RefineBroadcastMerge.sampleRecipient)return RefineBroadcastMerge.sampleRecipient(KR._bcRows||[]);return (KR._bcRows||[])[0]||{first_name:'Alex',last_name:'Rivera',name:'Alex Rivera',email:'alex@example.com',location:'San Diego - Refine SD',credits:2};};
+KR.bcInsertTag=function(tag){var el=document.getElementById('krBcBody');if(!el)return;var s=el.selectionStart||el.value.length;el.value=el.value.slice(0,s)+tag+el.value.slice(el.selectionEnd||s);el.focus();KR.bcDraft();};
+KR.bcPaintPreview=function(){var f=document.getElementById('krBcPreview');if(!f)return;var rec=KR.bcSample();var c=KR.bcCompose(rec);f.srcdoc=c.html;var who=document.getElementById('krBcPreviewWho');if(who)who.textContent='Showing how '+(rec.name||rec.email||'a sample family')+' will see it';};
+KR.bcCount=async function(){var n=document.getElementById('krBcN');if(!n)return;n.textContent='counting…';try{var r=await KR.segment(state.krBc.seg);KR._bcRows=r;n.textContent=r.length+' with an email';KR.bcPaintPreview();}catch(e){n.textContent='—';KR.err('Couldn’t count recipients',e);}};
 KR.bcStatus=async function(){var el=document.getElementById('krBcLive'),btn=document.getElementById('krBcSend'),note=document.getElementById('krBcNote');var d={};
   try{d=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probe:true})})).json();}catch(e){}
   KR._bcLive=!!d.live;if(el)el.innerHTML=d.live?'🔴 Client email is LIVE':'⏸️ Paused — EMAILS_LIVE is off';
   if(btn){btn.disabled=!d.live;btn.textContent=d.live?'Send broadcast':'Send — paused';}
   if(note&&d.live)note.textContent='Client email is live. Owners only; you’ll confirm the recipient count before anything is sent.';};
-KR.bcPreview=function(){var r=KR._bcRows||[];KR.modal('Recipients — '+esc((KR.SEGS.find(function(s){return s[0]===state.krBc.seg;})||[])[1]||'')+' ('+r.length+')','<div class="kr-table-wrap" style="max-height:50vh"><table class="kr-table"><tbody>'+r.slice(0,300).map(function(x){return '<tr><td>'+esc(x.name)+'</td><td>'+esc(x.email)+'</td><td>'+(x.location?KR.region(x.location):'')+'</td></tr>';}).join('')+'</tbody></table></div>'+(r.length>300?'<div class="hint">…and '+(r.length-300)+' more</div>':''),'<button class="btn" onclick="closeModal()">Close</button>',560);};
+KR.bcPreview=function(){var r=KR._bcRows||[];var loc=(state.krBc&&state.krBc.loc)||'header';var locLab=loc==='SD'?'San Diego':loc==='KC'?'Kansas City':KR.locLabel();
+  KR.modal('Recipient list — '+esc((KR.SEGS.find(function(s){return s[0]===state.krBc.seg;})||[])[1]||'')+' · '+esc(locLab)+' ('+r.length+')',
+    '<div class="hint" style="margin-bottom:8px">Exact list that would be emailed. San Diego and Kansas City stay separated by the location filter. Nothing is sent from this preview.</div>'+
+    '<input type="search" id="krBcPrevQ" class="kr-search" placeholder="Filter this list…" oninput="KR.bcPreviewFilter(this.value)" style="margin-bottom:8px">'+
+    '<div class="kr-table-wrap" style="max-height:50vh"><table class="kr-table"><thead><tr><th>Name</th><th>Email</th><th>Loc</th><th>Credits</th></tr></thead><tbody id="krBcPrevBody">'+
+    r.map(function(x){return '<tr data-q="'+esc(String((x.name||'')+' '+(x.email||'')).toLowerCase())+'"><td>'+esc(x.name)+'</td><td>'+esc(x.email)+'</td><td>'+(x.location?KR.region(x.location):'')+'</td><td>'+(x.credits==null?'—':x.credits)+'</td></tr>';}).join('')+
+    '</tbody></table></div>','<button class="btn" onclick="KR.bcCopy()">Copy emails</button><button class="btn btn-primary" onclick="closeModal()">Close</button>',640);};
+KR.bcPreviewFilter=function(q){q=String(q||'').trim().toLowerCase();[].slice.call(document.querySelectorAll('#krBcPrevBody tr')).forEach(function(tr){tr.style.display=!q||String(tr.getAttribute('data-q')||'').indexOf(q)>=0?'':'none';});};
 KR.bcCopy=function(){var e=(KR._bcRows||[]).map(function(x){return String(x.email).trim().toLowerCase();});KR.copy(e.join(', '),e.length+' emails');};
 KR.bcHtml=function(b,opts){if(window.RefineBroadcast&&RefineBroadcast.html)return RefineBroadcast.html(b,opts||KR.bcOpts());return '<div style="font-family:system-ui,sans-serif;line-height:1.6">'+esc(b).replace(/\n/g,'<br>')+'<p style="color:#888;font-size:12px;margin-top:20px">Refine Soccer Training</p></div>';};
 KR.bcText=function(b,opts){if(window.RefineBroadcast&&RefineBroadcast.text)return RefineBroadcast.text(b,opts||KR.bcOpts());return String(b||'')+'\n\nRefine Soccer Training';};
-KR.bcCompose=function(){var s=((document.getElementById('krBcSubj')||{}).value||'').trim(),b=((document.getElementById('krBcBody')||{}).value||'').trim(),opts=KR.bcOpts();opts.subject=s;return {subject:s,body:b,html:KR.bcHtml(b,opts),text:KR.bcText(b,opts),ctaText:opts.ctaText,ctaUrl:opts.ctaUrl};};
+KR.bcCompose=function(rec){var s=((document.getElementById('krBcSubj')||{}).value||'').trim(),b=((document.getElementById('krBcBody')||{}).value||'').trim(),opts=KR.bcOpts();
+  if(rec){s=KR.bcMerge(s,rec);b=KR.bcMerge(b,rec);}
+  opts.subject=s;return {subject:s,body:b,html:KR.bcHtml(b,opts),text:KR.bcText(b,opts),ctaText:opts.ctaText,ctaUrl:opts.ctaUrl};};
 KR.bcApplyCounts=function(resp,chunkLen,acc){acc=acc||{sent:0,failed:0,skipped:0};chunkLen=chunkLen||0;
   if(!resp){acc.failed+=chunkLen;return acc;}
   if(resp.sent_count!=null){acc.sent+=Number(resp.sent_count)||0;acc.failed+=Number(resp.failed_count)||0;acc.skipped+=((resp.skipped)||[]).length;return acc;}
   if(resp.sent)acc.sent+=chunkLen;else acc.failed+=chunkLen;return acc;};
 KR.bcSend=async function(){if(!KR._bcLive)return alert('Client email is paused (EMAILS_LIVE off). Nothing was sent.');if(!(await KR.isOwner()))return alert('Only owners can send a broadcast.');
-  var c=KR.bcCompose();if(!c.subject||!c.body)return alert('Add a subject and message.');var r=KR._bcRows||[];if(!r.length)return alert('No recipients.');
-  if(!confirm('Send “'+c.subject+'” to '+r.length+' clients? This emails real clients. Each family gets a private copy and cannot see other recipients.'))return;
+  var raw=KR.bcCompose();if(!raw.subject||!raw.body)return alert('Add a subject and message.');var r=KR._bcRows||[];if(!r.length)return alert('No recipients.');
+  if(!confirm('Send “'+raw.subject+'” to '+r.length+' clients? This emails real clients. Each family gets a private, personalized copy and cannot see other recipients.'))return;
   var acc={sent:0,failed:0,skipped:0},btn=document.getElementById('krBcSend');if(btn){btn.disabled=true;btn.textContent='Sending…';}
-  for(var i=0;i<r.length;i+=50){var chunk=r.slice(i,i+50).map(function(x){return x.email;});
-    try{var resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:chunk,subject:c.subject,html:c.html,text:c.text})})).json();KR.bcApplyCounts(resp,chunk.length,acc);}
-    catch(e){acc.failed+=chunk.length;}}
+  for(var i=0;i<r.length;i+=50){var slice=r.slice(i,i+50);
+    var messages=slice.map(function(x){var c=KR.bcCompose(x);return {to:x.email,subject:c.subject,html:c.html,text:c.text};});
+    try{var resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:slice.map(function(x){return x.email;}),subject:raw.subject,html:raw.html,text:raw.text,messages:messages})})).json();KR.bcApplyCounts(resp,slice.length,acc);}
+    catch(e){acc.failed+=slice.length;}}
   if(btn){btn.disabled=!KR._bcLive;btn.textContent=KR._bcLive?'Send broadcast':'Send — paused';}
-  try{await sb.from('broadcasts').insert({subject:c.subject,body:c.body,segment:state.krBc.seg,recipients:acc.sent,sent_by:AUTH_EMAIL||'staff'});}catch(e){}
+  try{await sb.from('broadcasts').insert({subject:raw.subject,body:raw.body,segment:state.krBc.seg,recipients:acc.sent,sent_by:AUTH_EMAIL||'staff'});}catch(e){}
   var msg=acc.sent+' sent';if(acc.failed)msg+=' • '+acc.failed+' failed';if(acc.skipped)msg+=' • '+acc.skipped+' skipped';
   KR.toast('Broadcast',msg,!acc.failed);if(acc.failed)alert('Broadcast finished with errors: '+msg+'. Check the recipient list and try the failed families again.');};
-KR.bcTest=async function(){var c=KR.bcCompose();if(!c.subject||!c.body)return alert('Add a subject and message.');
+KR.bcTest=async function(){var c=KR.bcCompose(KR.bcSample());if(!c.subject||!c.body)return alert('Add a subject and message.');
   var to=((document.getElementById('krBcTestTo')||{}).value||'').trim();if(!to||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))return alert('Enter a valid test email address.');
   var st=document.getElementById('krBcTestStatus'),btn=document.getElementById('krBcTestBtn');if(st)st.textContent='Sending test email…';if(btn)btn.disabled=true;
   try{var resp=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:[to],subject:c.subject,html:c.html,text:c.text,test:true})})).json();
@@ -1008,6 +1064,9 @@ KR.offerCancel=async function(i){var o=KR._offRows[i];if(!o)return;if(!KR.offer.
 '.kr-barcell{width:90px}.kr-bar{display:inline-block;height:8px;border-radius:4px;background:#2e7dff;min-width:2px}.kr-up{color:#15803d;font-weight:700}.kr-down{color:#b91c1c;font-weight:700}.kr-flag{font-size:10px;background:#fff3cd;color:#8a5a00;border-radius:999px;padding:1px 6px;margin-left:4px;white-space:nowrap}.kr-flag.cold{background:#f1f3f7;color:#6b7280}',
 '.kr-segs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:16px}.kr-seg-n{font-size:26px;font-weight:800}',
 '.kr-bcn{font-size:18px;font-weight:700;padding-top:6px}.kr-ret{font-size:11px;margin-top:4px;font-weight:600}.kr-ret.yes{color:#15803d}.kr-ret.no{color:#6b7280}.kr-lead-acts{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.kcol.kr-over{outline:2px dashed #2e7dff}',
+'.kr-merge-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.kr-merge-tags .kr-chip{font-family:ui-monospace,Menlo,monospace;font-size:11px;min-height:36px}',
+'.kr-staff-cards{display:none}.kr-staff-card{padding:12px 14px;border-bottom:1px solid #f1f3f7}.kr-staff-card-h{display:flex;justify-content:space-between;gap:8px;align-items:center}.kr-staff-card-pay{display:flex;justify-content:space-between;margin-top:6px;font-size:14px}@media(max-width:760px){.kr-staff-table{display:none}.kr-staff-cards{display:block}.card-h{flex-wrap:wrap;gap:6px}.card-h .hint{float:none;display:block;width:100%;font-weight:500;text-transform:none;letter-spacing:0}}',
+'#krAcBody input[type=text],#krAcBody input[type=email],#krAcBody textarea,#krBcCard input[type=text],#krBcCard input[type=email],#krBcCard textarea{width:100%;max-width:none;padding:10px 12px;border:1px solid var(--line,#e3e7ef);border-radius:9px;font:inherit;font-size:14px;background:#fff}',
 '@media (max-width:760px){.kr-tabs{overflow-x:auto;flex-wrap:nowrap}.kr-tabs button{white-space:nowrap}.kr-acts .btn{padding:6px 8px}.kr-low{flex-wrap:wrap}.kr-low .kr-acts{width:100%;justify-content:flex-start}.kr-filters .field{min-width:46%;flex:1}}'
 ].join('\n');document.head.appendChild(s);})();
 })();

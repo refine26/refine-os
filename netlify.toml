@@ -38,6 +38,12 @@
 [functions."nudges"]
   schedule = "0 15 * * *"
 
+# Hourly auto-comms (reminders + low-credit). Function exits immediately unless
+# an owner turns master_enabled on. Default OFF. 15:00 UTC example is unrelated;
+# hourly is required so a 24-hour reminder can land near the session start.
+[functions."auto-comms"]
+  schedule = "0 * * * *"
+
 # Weekly owner business summary email (Mondays 1pm UTC ≈ 8am ET)
 [functions."weekly-summary"]
   schedule = "0 13 * * 1"

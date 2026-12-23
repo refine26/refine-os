@@ -283,6 +283,40 @@ async function testProbeAndPausedUnchanged() {
   }
 }
 
+async function testPersonalizedMessagesStayPrivate() {
+  const restoreEnv = installEnv({ EMAIL_ALLOWLIST: 'a@example.com,b@example.com' });
+  const mock = mockFetch(async (rec) => {
+    if (rec.url === 'https://api.resend.com/emails/batch') {
+      return jsonRes(200, [{ id: 'p1' }, { id: 'p2' }]);
+    }
+    throw new Error('unexpected ' + rec.url);
+  });
+  try {
+    const mod = loadHandler();
+    const res = parse(await invoke(mod, {
+      to: ['a@example.com', 'b@example.com'],
+      subject: 'Hello {{first_name}}',
+      html: '<p>Hi</p>',
+      messages: [
+        { to: 'a@example.com', subject: 'Hello Alex', html: '<p>Hi Alex</p>', text: 'Hi Alex' },
+        { to: 'b@example.com', subject: 'Hello Sam', html: '<p>Hi Sam</p>', text: 'Hi Sam' }
+      ]
+    }));
+    assert.strictEqual(res.body.sent, true);
+    assert.strictEqual(res.body.sent_count, 2);
+    const sends = assertPrivateResend(mock.calls);
+    const batch = sends.find((c) => c.url.endsWith('/emails/batch'));
+    assert.ok(batch, 'personalized broadcast should still use the private batch path');
+    assert.strictEqual(batch.body[0].subject, 'Hello Alex');
+    assert.strictEqual(batch.body[1].subject, 'Hello Sam');
+    assert.deepStrictEqual(batch.body[0].to, ['a@example.com']);
+    assert.deepStrictEqual(batch.body[1].to, ['b@example.com']);
+  } finally {
+    mock.restore();
+    restoreEnv();
+  }
+}
+
 async function testBroadcastTestFlag() {
   const restoreEnv = installEnv({ EMAIL_ALLOWLIST: 'coach@example.com,other@example.com' });
   const mock = mockFetch(async (rec) => {
@@ -327,8 +361,8 @@ function testUiComposer() {
   assert.ok(ops.includes('KR.bcHtml'), 'test and live broadcast must share HTML formatting');
   assert.ok(ops.includes('id="krBcPreview"'), 'composer must include a live HTML preview');
   assert.ok(ops.includes('id="krBcCtaText"') && ops.includes('id="krBcCtaUrl"'), 'composer must include optional CTA fields');
-  assert.ok(html.includes('staff-ops.js?v=kr1630-4'), 'cache buster must pick up the new composer');
-  assert.ok(html.includes('broadcast-email.js?v=kr1630-5'), 'branded broadcast template helper must load');
+  assert.ok(html.includes('staff-ops.js?v=kr1630-6'), 'cache buster must pick up the new composer');
+  assert.ok(html.includes('broadcast-email.js?v=kr1630-6'), 'branded broadcast template helper must load');
   assert.ok(!/JSON\.stringify\(\{to:chunk,subject,html\}\)/.test(html), 'legacy Growth sender must not ignore send results');
 }
 
@@ -341,6 +375,7 @@ async function main() {
     ['unauthenticated send is rejected', testAuthStillEnforced],
     ['non-staff send is rejected', testStaffGate],
     ['probe and prelaunch pause still work', testProbeAndPausedUnchanged],
+    ['personalized messages stay private', testPersonalizedMessagesStayPrivate],
     ['test flag sends one private copy', testBroadcastTestFlag],
     ['composer has test email UI', testUiComposer]
   ];
