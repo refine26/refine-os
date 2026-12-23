@@ -210,9 +210,11 @@ async function collectReminders(now) {
     if (isCancel(b.status)) continue;
     const cls = classById[String(b.class_id)] || {};
     const loc = cls.location || '';
+    if (mail.regionOf(loc) !== 'SD') continue;
     const hrs = hoursUntil(b.class_date, cls.start_time || '00:00', loc, now);
     if (hrs < 23 || hrs > 25) continue;
     const client = byId[String(b.client_id)] || {};
+    if (mail.regionOf(client.location || loc) !== 'SD') continue;
     const email = await familyEmail(client, byId);
     out.push({
       kind: 'reminder',
@@ -238,9 +240,11 @@ async function collectReminders(now) {
   for (const a of appts || []) {
     if (isCancel(a.status)) continue;
     const loc = a.location || '';
+    if (mail.regionOf(loc) !== 'SD') continue;
     const hrs = hoursUntil(a.date, a.start_time || '00:00', loc, now);
     if (hrs < 23 || hrs > 25) continue;
     const client = byId[String(a.client_id)] || { first_name: String(a.client_name || '').split(' ')[0], last_name: String(a.client_name || '').split(' ').slice(1).join(' ') };
+    if (mail.regionOf(client.location || loc) !== 'SD') continue;
     const email = await familyEmail(client, byId);
     out.push({
       kind: 'reminder',
@@ -319,6 +323,7 @@ async function collectLowCredit() {
     if (f.packs <= 0) return;
     if (f.credits > 1) return;
     const root = f.root;
+    if (mail.regionOf(root.location) !== 'SD') return;
     const email = String(root.email || '').trim().toLowerCase();
     const target = 'fam:' + root.id + ':c' + f.credits;
     if (recentIds.has(target) || recentIds.has('fam:' + root.id + ':c0') || recentIds.has('fam:' + root.id + ':c1')) return;
@@ -342,10 +347,8 @@ async function collectLowCredit() {
   return out;
 }
 
-function regionFilter(rows, region) {
-  if (!region || region === 'all') return rows;
-  const want = String(region).toUpperCase();
-  return rows.filter((r) => r.region === want);
+function regionFilter(rows) {
+  return (rows || []).filter((r) => r && r.region === 'SD');
 }
 
 async function processRows(rows, settings, opts) {
@@ -356,6 +359,7 @@ async function processRows(rows, settings, opts) {
   const result = { would: 0, sent: 0, skipped: 0, blocked: 0, samples: [] };
 
   for (const row of rows) {
+    if (!row || row.region !== 'SD') { result.skipped++; continue; }
     if (!row.email) { result.skipped++; continue; }
     if (row.kind === 'reminder' && !settings.reminders_enabled && !dry) { result.skipped++; continue; }
     if (row.kind === 'low_credit' && !settings.low_credit_enabled && !dry) { result.skipped++; continue; }
@@ -502,7 +506,7 @@ exports.handler = async (event) => {
     const kind = body.kind === 'low_credit' ? 'low_credit' : 'reminder';
     const sample = {
       first_name: 'Alex', last_name: 'Rivera', email: to,
-      location: body.region === 'KC' ? 'Lenexa - Refine KC' : 'San Diego - Refine SD',
+      location: 'San Diego - Refine SD',
       credits: 1
     };
     const extra = {
@@ -539,7 +543,7 @@ exports.handler = async (event) => {
 
   const dry = scheduled ? false : (isDryRun(event) || !!body.dry_run || body.dry_run === 'true');
   const kind = String(body.kind || 'all');
-  const region = String(body.region || 'all');
+  const region = 'SD';
 
   // Scheduled path: refuse to send unless the owner turned the master switch on.
   if (scheduled && !settings.master_enabled) {
@@ -558,7 +562,7 @@ exports.handler = async (event) => {
     if (kind === 'all' || kind === 'low_credit') {
       if (dry || settings.low_credit_enabled || scheduled) rows = rows.concat(await collectLowCredit());
     }
-    rows = regionFilter(rows, region);
+    rows = regionFilter(rows);
     const result = await processRows(rows, settings, { dry: dry || (!settings.master_enabled && !scheduled) });
     return json(200, {
       ok: true,

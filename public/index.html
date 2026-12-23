@@ -548,18 +548,12 @@ body.authbg .login-wrap{margin-top:8vh;border:none;box-shadow:0 24px 70px rgba(0
 .rb-player.rb-add .rb-av{background:#fff;color:var(--ink-2);border:1px dashed var(--ink-3)}
 .rb-credits{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:12px}
 @media(max-width:430px){
-  .rb-credits{position:sticky;top:calc(var(--tb-h, 60px) + 6px);z-index:8;background:#fff;box-shadow:var(--shadow)}
-  .rb-credits .btn,.rb-credits .btn-sm,.cclass .btn,.pkg .btn,.rb-pack .btn{min-height:44px;padding:10px 14px}
-  .rb-chip,.rb-day,.rb-player{min-height:44px}
-  .rb-code-row{max-width:none}
-  .rb-code-row input,.rb-code-row .btn{min-height:44px;font-size:16px}
-  .cportal{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
-  .topbar{gap:6px;padding:0 8px;overflow:hidden}
-  .brand img{height:24px !important}
-  #viewToggle button{min-height:36px;padding:5px 6px;font-size:11px}
-  .topright{gap:4px;min-width:0}
-  #addClientBtn{min-width:32px;padding:6px}
-  .iconbtn{padding:6px}
+  .cportal[data-region="SD"] .rb-credits{position:sticky;top:calc(var(--tb-h, 60px) + 6px);z-index:8;background:#fff;box-shadow:var(--shadow)}
+  .cportal[data-region="SD"] .rb-credits .btn,.cportal[data-region="SD"] .rb-credits .btn-sm,.cportal[data-region="SD"] .cclass .btn,.cportal[data-region="SD"] .pkg .btn,.cportal[data-region="SD"] .rb-pack .btn{min-height:44px;padding:10px 14px}
+  .cportal[data-region="SD"] .rb-chip,.cportal[data-region="SD"] .rb-day,.cportal[data-region="SD"] .rb-player{min-height:44px}
+  .cportal[data-region="SD"] .rb-code-row{max-width:none}
+  .cportal[data-region="SD"] .rb-code-row input,.cportal[data-region="SD"] .rb-code-row .btn{min-height:44px;font-size:16px}
+  .cportal[data-region="SD"]{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 }
 .rb-cr-main{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
 .rb-cr-n{font-size:30px;font-weight:800;line-height:1;color:var(--blue);min-width:38px;text-align:center}
@@ -726,7 +720,8 @@ body.authbg .login-wrap{margin-top:8vh;border:none;box-shadow:0 24px 70px rgba(0
 .rb-fee-row.tot{font-weight:700;border-top:1px solid #e3e8f2;margin-top:4px;padding-top:7px}
 .rb-fee-row.alt{color:#5a6478;font-size:13px}
 .rb-fee-row.disc{color:var(--green)}
-.rb-code{margin:0 0 12px;font-size:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.rb-code{margin:0 0 12px;font-size:14px}
+.cportal[data-region="SD"] .rb-code:not(.on){padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .rb-code summary{cursor:pointer;color:var(--blue-d);font-weight:600;font-size:13px;padding:4px 0;list-style:none}
 .rb-code summary::-webkit-details-marker{display:none}
 .rb-code-lab{font-weight:700;font-size:13px;margin-bottom:6px}
@@ -2786,7 +2781,7 @@ async function renderClientLive(){
   const root=app&&app.querySelector(':scope > .cportal');
   const reuse=!!(root&&CLIVE&&document.getElementById('cbody')&&root.getAttribute('data-chrome')===chrome);
   if(!reuse){
-  app.innerHTML=`<div class="cportal" data-chrome="${esc(chrome)}">
+  app.innerHTML=`<div class="cportal" data-chrome="${esc(chrome)}" data-region="${CLIVE&&typeof locIsSD==='function'&&locIsSD(CLIVE.location)?'SD':'KC'}">
     <div class="chero">
       <img src="logo.png" alt="Refine Soccer Training — Home" onclick="goHome()" style="height:42px;cursor:pointer" title="Home" onerror="this.outerHTML='<div class=&quot;brand&quot; onclick=&quot;goHome()&quot; style=&quot;font-size:20px;cursor:pointer&quot;>REFINE<span class=&quot;dot&quot;>SOCCER</span></div>'">
       <div class="chero-right">
@@ -9564,7 +9559,11 @@ async function cliveCodePreview(code,pid,productId,kind){
 function cliveCodeBox(where,productId,pid){
   const c=cliveCodeOn(pid||undefined);
   const arg=`'${where}','${jsa(productId||'')}','${jsa(pid||'')}'`;
-  if(c)return `<div class="rb-code on"><span>🏷️ <strong>${esc(c.code)}</strong> · ${esc(cliveCodeLabel(c))} applied — discounted prices are shown below</span><button class="rb-link" onclick="cliveCodeClear(${arg})">Remove</button></div>`;
+  const sd=typeof cliveLoc==='function'&&cliveLoc()==='SD';
+  if(c)return sd
+    ? `<div class="rb-code on"><span>🏷️ <strong>${esc(c.code)}</strong> · ${esc(cliveCodeLabel(c))} applied — discounted prices are shown below</span><button class="rb-link" onclick="cliveCodeClear(${arg})">Remove</button></div>`
+    : `<div class="rb-code on"><span>🏷️ <strong>${esc(c.code)}</strong> · ${esc(cliveCodeLabel(c))} applied</span><button class="rb-link" onclick="cliveCodeClear(${arg})">Remove</button></div>`;
+  if(!sd)return `<div class="rb-code"><details><summary>Have a code?</summary><div class="rb-code-row"><input type="text" id="cliveCodeIn_${where}" placeholder="Enter code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" aria-label="Discount code" onkeydown="if(event.key==='Enter'){event.preventDefault();cliveCodeApply(${arg})}"><button class="btn" id="cliveCodeBtn_${where}" onclick="cliveCodeApply(${arg})">Apply</button></div><div class="hint" id="cliveCodeMsg_${where}" role="status" aria-live="polite"></div></details></div>`;
   return `<div class="rb-code"><div class="rb-code-lab">Discount code</div><div class="rb-code-row"><input type="text" id="cliveCodeIn_${where}" placeholder="NEWYEAR10" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" aria-label="Discount code" onkeydown="if(event.key==='Enter'){event.preventDefault();cliveCodeApply(${arg})}"><button class="btn btn-primary" id="cliveCodeBtn_${where}" onclick="cliveCodeApply(${arg})">Apply</button></div><div class="hint" id="cliveCodeMsg_${where}" role="status" aria-live="polite">Enter a code to see the discounted total right away.</div></div>`;
 }
 async function cliveCodeApply(where,productId,pid){
@@ -10051,10 +10050,10 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 </script>
 <input type="file" id="avatarFile" accept="image/*" hidden autocomplete="off">
 <script src="coach-app.js"></script><!-- Refine coach mobile (phase 1): must load after the main script -->
-<script src="broadcast-email.js?v=kr1630-6"></script>
-<script src="broadcast-merge.js?v=kr1630-6"></script>
-<script src="staff-ops.js?v=kr1630-6"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
-<script src="staff-plus.js?v=kr1630-6"></script>
+<script src="broadcast-email.js?v=kr1630-7"></script>
+<script src="broadcast-merge.js?v=kr1630-7"></script>
+<script src="staff-ops.js?v=kr1630-7"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="staff-plus.js?v=kr1630-7"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>

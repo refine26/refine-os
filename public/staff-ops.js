@@ -571,50 +571,53 @@ KR.SEGS=[
   ['top','Top-selling package buyers (90d)'],
   ['owed','Clients who owe a balance']
 ];
-KR.bcLocOK=function(loc){var want=(state.krBc&&state.krBc.loc)||'header';
-  if(want==='SD')return KR.region(loc)==='SD';
-  if(want==='KC')return KR.region(loc)==='KC';
-  return staffLocMatches(loc);};
+KR.isSD=function(loc){return KR.region(loc)==='SD';};
+KR.bcLocOK=function(loc){return KR.isSD(loc);};
+KR.bcOnlySD=function(rows){return (rows||[]).filter(function(r){return KR.isSD(r&&r.location);});};
+KR.segmentLocOK=function(loc){return state.krBcSD?KR.isSD(loc):staffLocMatches(loc);};
 KR.segment=async function(seg){var d30=KR.daysAgo(30);var rows=[];
   var root=function(c,extra){extra=extra||{};return {id:c.id,name:KR.nm(c),first_name:c.first_name||'',last_name:c.last_name||'',email:c.email,location:c.location,credits:extra.credits,member:!!extra.member};};
   var lastBook={}, bookedEver={};
   var markBook=function(cid,d,F){if(!cid||!d)return;var c=F.byId[cid];var r=F.rootOf(c);var id=r&&r.id;if(!id)return;bookedEver[id]=1;if(!lastBook[id]||d>lastBook[id])lastBook[id]=d;};
-  if(seg==='low'){rows=(await KR.lowRows()).map(function(f){return root(f.root,{credits:f.credits,member:f.member});});}
-  else if(seg==='low01'){var F0=await KR.families();rows=Object.values(F0.fam).filter(function(f){return KR.bcLocOK(f.root.location)&&!f.member&&f.usable>0&&f.credits<=1;}).map(function(f){return root(f.root,{credits:f.credits});});}
-  else if(seg==='pack'){var Fp=await KR.families();rows=Object.values(Fp.fam).filter(function(f){return KR.bcLocOK(f.root.location)&&!f.member&&f.usable>0&&f.credits>0;}).map(function(f){return root(f.root,{credits:f.credits});});}
+  if(seg==='low'){
+    if(state.krBcSD){var Flow=await KR.families();rows=Object.values(Flow.fam).filter(function(f){return KR.isSD(f.root.location)&&f.usable>0&&!f.member&&f.credits<=3;}).map(function(f){return root(f.root,{credits:f.credits,member:f.member});});}
+    else rows=(await KR.lowRows()).map(function(f){return root(f.root,{credits:f.credits,member:f.member});});
+  }
+  else if(seg==='low01'){var F0=await KR.families();rows=Object.values(F0.fam).filter(function(f){return KR.segmentLocOK(f.root.location)&&!f.member&&f.usable>0&&f.credits<=1;}).map(function(f){return root(f.root,{credits:f.credits});});}
+  else if(seg==='pack'){var Fp=await KR.families();rows=Object.values(Fp.fam).filter(function(f){return KR.segmentLocOK(f.root.location)&&!f.member&&f.usable>0&&f.credits>0;}).map(function(f){return root(f.root,{credits:f.credits});});}
   else if(seg==='active30'||seg==='lapsed30'||seg==='never'){
     var Fa=await KR.families();var A=await KR.attendance();
     A.bookings.forEach(function(b){if(!KR.isCancel(b.status))markBook(b.client_id,String(b.class_date||''),Fa);});
     A.appts.forEach(function(a){if(!KR.isCancel(a.status))markBook(a.client_id,String(a.date||''),Fa);});
     var introLeft={};
     Fa.passes.forEach(function(p){if(!/intro|trial|free/i.test(p.purchase_option||p.type||''))return;if(!(Number(p.credits_remaining)>0))return;var holder=p.client_id?Fa.rootOf(Fa.byId[p.client_id]):Fa.byEmail[String(p.email||'').trim().toLowerCase()];if(holder)introLeft[holder.id]=1;});
-    rows=Fa.clients.filter(function(c){if(!KR.bcLocOK(c.location))return false;if(c.parent_id&&Fa.byId[c.parent_id])return false;return true;}).filter(function(c){
+    rows=Fa.clients.filter(function(c){if(!KR.segmentLocOK(c.location))return false;if(c.parent_id&&Fa.byId[c.parent_id])return false;return true;}).filter(function(c){
       var last=lastBook[c.id]||null;
       if(seg==='active30')return !!(last&&last>=d30);
       if(seg==='lapsed30')return !!(bookedEver[c.id]&&(!last||last<d30));
       return !bookedEver[c.id]||!!introLeft[c.id];
     }).map(function(c){var f=Fa.fam[c.id];return root(c,{credits:f?f.credits:0,member:f&&f.member});});
   }
-  else if(seg==='lapsed'){var o=await KR.outreachData();rows=o.filter(function(r){return KR.bcLocOK(r.c.location)&&((r.fam&&(r.fam.credits>0||r.fam.member))||r.lastVisit)&&(!r.lastVisit||r.lastVisit<d30);}).map(function(r){return root(r.c,{credits:r.fam&&r.fam.credits});});}
-  else if(seg==='leads'){var r=await sb.from('web_leads').select('id,name,email,location,created_at').gte('created_at',KR.daysAgo(7)).limit(1000);rows=((r&&r.data)||[]).filter(function(l){return KR.bcLocOK(l.location);}).map(function(l){return {id:l.id,name:l.name,first_name:String(l.name||'').split(' ')[0],last_name:String(l.name||'').split(' ').slice(1).join(' '),email:l.email,location:l.location,lead:true};});}
+  else if(seg==='lapsed'){var o=await KR.outreachData();rows=o.filter(function(r){return KR.segmentLocOK(r.c.location)&&((r.fam&&(r.fam.credits>0||r.fam.member))||r.lastVisit)&&(!r.lastVisit||r.lastVisit<d30);}).map(function(r){return root(r.c,{credits:r.fam&&r.fam.credits});});}
+  else if(seg==='leads'){var r=await sb.from('web_leads').select('id,name,email,location,created_at').gte('created_at',KR.daysAgo(7)).limit(1000);rows=((r&&r.data)||[]).filter(function(l){return KR.segmentLocOK(l.location);}).map(function(l){return {id:l.id,name:l.name,first_name:String(l.name||'').split(' ')[0],last_name:String(l.name||'').split(' ').slice(1).join(' '),email:l.email,location:l.location,lead:true};});}
   else if(seg==='top'){var D=await KR.salesData();var since=KR.daysAgo(90);var cnt={};var pk=STOREITEMS();var isPk=function(n){var p=pk.find(function(x){return x.name.toLowerCase()===String(n||'').toLowerCase();});return p&&!p.recurring&&p.price>0;};
     D.tx.forEach(function(t){if(t.type!=='refund'&&String(t.date).slice(0,10)>=since&&isPk(t.item))cnt[t.item]=(cnt[t.item]||0)+1;});
     var top=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];})[0];KR._topName=top||'';if(!top)return [];var F=await KR.families();var ids=new Set();
-    D.tx.forEach(function(t){if(t.item===top&&String(t.date).slice(0,10)>=since&&t.client_id)ids.add(t.client_id);});rows=[...ids].map(function(id){return F.byId[id];}).filter(function(c){return c&&KR.bcLocOK(c.location);}).map(function(c){return root(c);});}
+    D.tx.forEach(function(t){if(t.item===top&&String(t.date).slice(0,10)>=since&&t.client_id)ids.add(t.client_id);});rows=[...ids].map(function(id){return F.byId[id];}).filter(function(c){return c&&KR.segmentLocOK(c.location);}).map(function(c){return root(c);});}
   else{var F2=await KR.families();var t={apass:/^active pass/i,amem:/^active member/i,prospect:/^prospect/i,inactive:/^inactive/i}[seg];
-    rows=F2.clients.filter(function(c){if(!KR.bcLocOK(c.location))return false;if(c.parent_id&&F2.byId[c.parent_id])return false;if(seg==='owed')return Number(c.account_balance||0)>0;return !t||t.test(c.client_type||'');}).map(function(c){var f=F2.fam[c.id];return root(c,{credits:f?f.credits:0,member:f&&f.member});});}
+    rows=F2.clients.filter(function(c){if(!KR.segmentLocOK(c.location))return false;if(c.parent_id&&F2.byId[c.parent_id])return false;if(seg==='owed')return Number(c.account_balance||0)>0;return !t||t.test(c.client_type||'');}).map(function(c){var f=F2.fam[c.id];return root(c,{credits:f?f.credits:0,member:f&&f.member});});}
   var seen=new Set();return rows.filter(function(r){var e=String(r.email||'').trim().toLowerCase();if(!e||seen.has(e))return !e&&false;seen.add(e);return true;});};
 KR.gotoBroadcast=function(seg){state.krBc={seg:seg||'all'};state.mod='messaging';goStaff();};
 if(KR.flags.messaging){
 KR.orig.renderMessagingTable=renderMessagingTable;
 renderMessagingTable=async function(){await KR.orig.renderMessagingTable.apply(this,arguments);if(state.mod!=='messaging')return;
   var head=app.querySelector('.page-head');if(!head||document.getElementById('krBcCard'))return;var B=state.krBc=state.krBc||{seg:'all'};var dr={};try{dr=JSON.parse(localStorage.getItem('kr_bc_draft')||'{}');}catch(e){}
-  var locSel=B.loc||'header';
+  B.loc='SD';
   var tags=(window.RefineBroadcastMerge&&RefineBroadcastMerge.TAGS)||[];
   head.insertAdjacentHTML('afterend','<div class="card" id="krBcCard" style="margin-bottom:16px"><div class="card-h">Email broadcast<span class="hint" id="krBcLive" style="float:right">checking email status…</span></div><div class="card-b">'+
-    '<div class="grid2"><div class="field"><label>Audience'+staffLocHint()+'</label><select id="krBcSeg" onchange="state.krBc.seg=this.value;KR.bcCount()">'+KR.SEGS.map(function(s){return '<option value="'+s[0]+'" '+(B.seg===s[0]?'selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></div>'+
-    '<div class="field"><label>Location</label><select id="krBcLoc" onchange="state.krBc.loc=this.value;KR.bcCount()"><option value="header"'+(locSel==='header'?' selected':'')+'>Header switch ('+esc(KR.locLabel())+')</option><option value="SD"'+(locSel==='SD'?' selected':'')+'>San Diego only</option><option value="KC"'+(locSel==='KC'?' selected':'')+'>Kansas City only</option></select></div></div>'+
-    '<div class="field" style="margin-top:8px"><label>Recipients</label><div id="krBcN" class="kr-bcn">…</div><div class="hint" id="krBcSampleHint">Live preview uses a real sample recipient from this list.</div></div>'+
+    '<div class="grid2"><div class="field"><label>Audience</label><select id="krBcSeg" onchange="state.krBc.seg=this.value;KR.bcCount()">'+KR.SEGS.map(function(s){return '<option value="'+s[0]+'" '+(B.seg===s[0]?'selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></div>'+
+    '<div class="field"><label>Location</label><div class="kr-bcn" id="krBcLocLab">San Diego only</div><div class="hint">This broadcast is hard-scoped to San Diego clients.</div></div></div>'+
+    '<div class="field" style="margin-top:8px"><label>Recipients</label><div id="krBcN" class="kr-bcn">…</div><div class="hint" id="krBcSampleHint">Live preview uses a real San Diego sample recipient from this list.</div></div>'+
     '<div class="kr-bc-layout"><div>'+
     '<div class="field" style="margin-top:8px"><label>Subject</label><input type="text" id="krBcSubj" maxlength="150" value="'+esc(dr.subject||'')+'" oninput="KR.bcDraft()"></div>'+
     '<div class="field" style="margin-top:8px"><label>Message</label><textarea id="krBcBody" style="min-height:140px" oninput="KR.bcDraft()" placeholder="Write the announcement. Use {{first_name}}, {{parent_greeting}}, and other merge tags. Blank lines make paragraphs. Start a line with - for a bullet.">'+esc(dr.body||'')+'</textarea></div>'+
@@ -634,15 +637,15 @@ KR.bcMerge=function(text,rec){if(window.RefineBroadcastMerge&&RefineBroadcastMer
 KR.bcSample=function(){if(window.RefineBroadcastMerge&&RefineBroadcastMerge.sampleRecipient)return RefineBroadcastMerge.sampleRecipient(KR._bcRows||[]);return (KR._bcRows||[])[0]||{first_name:'Alex',last_name:'Rivera',name:'Alex Rivera',email:'alex@example.com',location:'San Diego - Refine SD',credits:2};};
 KR.bcInsertTag=function(tag){var el=document.getElementById('krBcBody');if(!el)return;var s=el.selectionStart||el.value.length;el.value=el.value.slice(0,s)+tag+el.value.slice(el.selectionEnd||s);el.focus();KR.bcDraft();};
 KR.bcPaintPreview=function(){var f=document.getElementById('krBcPreview');if(!f)return;var rec=KR.bcSample();var c=KR.bcCompose(rec);f.srcdoc=c.html;var who=document.getElementById('krBcPreviewWho');if(who)who.textContent='Showing how '+(rec.name||rec.email||'a sample family')+' will see it';};
-KR.bcCount=async function(){var n=document.getElementById('krBcN');if(!n)return;n.textContent='counting…';try{var r=await KR.segment(state.krBc.seg);KR._bcRows=r;n.textContent=r.length+' with an email';KR.bcPaintPreview();}catch(e){n.textContent='—';KR.err('Couldn’t count recipients',e);}};
+KR.bcCount=async function(){var n=document.getElementById('krBcN');if(!n)return;n.textContent='counting…';state.krBcSD=true;try{var r=KR.bcOnlySD(await KR.segment(state.krBc.seg));KR._bcRows=r;n.textContent=r.length+' San Diego with an email';KR.bcPaintPreview();}catch(e){n.textContent='—';KR.err('Couldn’t count recipients',e);}state.krBcSD=false;};
 KR.bcStatus=async function(){var el=document.getElementById('krBcLive'),btn=document.getElementById('krBcSend'),note=document.getElementById('krBcNote');var d={};
   try{d=await (await fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probe:true})})).json();}catch(e){}
   KR._bcLive=!!d.live;if(el)el.innerHTML=d.live?'🔴 Client email is LIVE':'⏸️ Paused — EMAILS_LIVE is off';
   if(btn){btn.disabled=!d.live;btn.textContent=d.live?'Send broadcast':'Send — paused';}
   if(note&&d.live)note.textContent='Client email is live. Owners only; you’ll confirm the recipient count before anything is sent.';};
-KR.bcPreview=function(){var r=KR._bcRows||[];var loc=(state.krBc&&state.krBc.loc)||'header';var locLab=loc==='SD'?'San Diego':loc==='KC'?'Kansas City':KR.locLabel();
-  KR.modal('Recipient list — '+esc((KR.SEGS.find(function(s){return s[0]===state.krBc.seg;})||[])[1]||'')+' · '+esc(locLab)+' ('+r.length+')',
-    '<div class="hint" style="margin-bottom:8px">Exact list that would be emailed. San Diego and Kansas City stay separated by the location filter. Nothing is sent from this preview.</div>'+
+KR.bcPreview=function(){var r=KR.bcOnlySD(KR._bcRows||[]);
+  KR.modal('Recipient list — '+esc((KR.SEGS.find(function(s){return s[0]===state.krBc.seg;})||[])[1]||'')+' · San Diego ('+r.length+')',
+    '<div class="hint" style="margin-bottom:8px">Exact San Diego list that would be emailed. Nothing is sent from this preview.</div>'+
     '<input type="search" id="krBcPrevQ" class="kr-search" placeholder="Filter this list…" oninput="KR.bcPreviewFilter(this.value)" style="margin-bottom:8px">'+
     '<div class="kr-table-wrap" style="max-height:50vh"><table class="kr-table"><thead><tr><th>Name</th><th>Email</th><th>Loc</th><th>Credits</th></tr></thead><tbody id="krBcPrevBody">'+
     r.map(function(x){return '<tr data-q="'+esc(String((x.name||'')+' '+(x.email||'')).toLowerCase())+'"><td>'+esc(x.name)+'</td><td>'+esc(x.email)+'</td><td>'+(x.location?KR.region(x.location):'')+'</td><td>'+(x.credits==null?'—':x.credits)+'</td></tr>';}).join('')+
@@ -659,8 +662,8 @@ KR.bcApplyCounts=function(resp,chunkLen,acc){acc=acc||{sent:0,failed:0,skipped:0
   if(resp.sent_count!=null){acc.sent+=Number(resp.sent_count)||0;acc.failed+=Number(resp.failed_count)||0;acc.skipped+=((resp.skipped)||[]).length;return acc;}
   if(resp.sent)acc.sent+=chunkLen;else acc.failed+=chunkLen;return acc;};
 KR.bcSend=async function(){if(!KR._bcLive)return alert('Client email is paused (EMAILS_LIVE off). Nothing was sent.');if(!(await KR.isOwner()))return alert('Only owners can send a broadcast.');
-  var raw=KR.bcCompose();if(!raw.subject||!raw.body)return alert('Add a subject and message.');var r=KR._bcRows||[];if(!r.length)return alert('No recipients.');
-  if(!confirm('Send “'+raw.subject+'” to '+r.length+' clients? This emails real clients. Each family gets a private, personalized copy and cannot see other recipients.'))return;
+  var raw=KR.bcCompose();if(!raw.subject||!raw.body)return alert('Add a subject and message.');var r=KR.bcOnlySD(KR._bcRows||[]);if(!r.length)return alert('No San Diego recipients.');
+  if(!confirm('Send “'+raw.subject+'” to '+r.length+' San Diego clients? This emails real clients. Each family gets a private, personalized copy and cannot see other recipients.'))return;
   var acc={sent:0,failed:0,skipped:0},btn=document.getElementById('krBcSend');if(btn){btn.disabled=true;btn.textContent='Sending…';}
   for(var i=0;i<r.length;i+=50){var slice=r.slice(i,i+50);
     var messages=slice.map(function(x){var c=KR.bcCompose(x);return {to:x.email,subject:c.subject,html:c.html,text:c.text};});

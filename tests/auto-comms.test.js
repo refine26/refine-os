@@ -49,6 +49,10 @@ function testFunctionGuards() {
   assert.ok(src.includes('paused_prelaunch'));
   assert.ok(src.includes('dry_run'));
   assert.ok(src.includes('recipientAllowed'));
+  assert.ok(src.includes("r.region === 'SD'"));
+  assert.ok(!src.includes("region === 'KC'"));
+  assert.ok(!src.includes('Lenexa - Refine KC'));
+  assert.ok(/check \(region = 'SD'\)/.test(fs.readFileSync(path.join(__dirname, '..', 'database/auto-comms-setup.sql'), 'utf8')));
   const toml = fs.readFileSync(path.join(__dirname, '..', 'netlify.toml'), 'utf8');
   assert.ok(toml.includes('[functions."auto-comms"]'));
 }

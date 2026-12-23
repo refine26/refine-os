@@ -5,9 +5,8 @@
 -- Defaults: every send switch is OFF. Scheduled jobs read these flags and exit
 -- without emailing anyone until an owner turns the master toggle on.
 --
--- Location: reminder and nudge rows keep the client's location so San Diego (SD)
--- and Kansas City (KC) stay separated. Blank locations are treated as KC, matching
--- the rest of Refine OS.
+-- Location: this feature is San Diego only. The scheduled job and dry-run
+-- ignore Kansas City clients and sessions. Blank locations are not treated as SD.
 
 -- ---------- settings (single row, id = 1) ----------
 create table if not exists public.ro_auto_comms (
@@ -42,7 +41,7 @@ create table if not exists public.ro_auto_comms_log (
   client_id uuid,
   email text,
   location text,
-  region text check (region in ('SD', 'KC')),
+  region text check (region = 'SD'),
   sent_at timestamptz not null default now(),
   unique (kind, target_id)
 );
@@ -53,7 +52,7 @@ create index if not exists ro_auto_comms_log_sent_at_idx
 -- ---------- optional staff location lock (branch staff see only their market) ----------
 alter table public.app_staff add column if not exists location text;
 comment on column public.app_staff.location is
-  'Optional SD or KC lock for branch staff. Null = follow the header location switch. Owners in app_admins always see every location.';
+  'Optional SD lock for branch staff on the San Diego payroll view. Kansas City staff do not see KC payroll on this new screen.';
 
 -- ---------- RLS ----------
 alter table public.ro_auto_comms enable row level security;

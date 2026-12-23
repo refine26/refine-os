@@ -85,11 +85,11 @@
 
   KR.renderStaffDash = async function () {
     KR.ensureNav();
-    var F = state.krStaff = state.krStaff || { preset: 'week', from: '', to: '', loc: 'header' };
+    var F = state.krStaff = state.krStaff || { preset: 'week', from: '', to: '' };
+    F.loc = 'SD';
     var lock = await KR.staffLock();
-    if (!lock.owner && lock.region) F.loc = lock.region;
     var R = KR.rangeFor(F.preset, F.from, F.to);
-    app.innerHTML = '<div class="page-head"><div><h1>Staff &amp; coaches</h1><div class="hint">Session counts, attendance, and estimated payouts' + staffLocHint() + '</div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h1>Staff &amp; coaches</h1><div class="hint">San Diego session counts, attendance, and estimated payouts</div></div>' +
       '<button class="btn btn-primary" onclick="KR.staffCsv()">Export CSV</button></div>' + KR.errBox() +
       '<div class="card" style="margin-bottom:14px"><div class="card-b kr-filters">' +
       '<div class="field"><label>Range</label><select onchange="state.krStaff.preset=this.value;KR.renderStaffDash()">' +
@@ -98,21 +98,19 @@
       }).join('') + '</select></div>' +
       (F.preset === 'custom' ? '<div class="field"><label>From</label><input type="date" value="' + esc(F.from || R.from) + '" onchange="state.krStaff.from=this.value;KR.renderStaffDash()"></div>' +
         '<div class="field"><label>To</label><input type="date" value="' + esc(F.to || R.to) + '" onchange="state.krStaff.to=this.value;KR.renderStaffDash()"></div>' : '') +
-      '<div class="field"><label>Location</label><select ' + (!lock.owner && lock.region ? 'disabled' : '') + ' onchange="state.krStaff.loc=this.value;KR.renderStaffDash()">' +
-      (lock.owner || !lock.region ? '<option value="header"' + (F.loc === 'header' ? ' selected' : '') + '>Header switch</option><option value="SD"' + (F.loc === 'SD' ? ' selected' : '') + '>San Diego</option><option value="KC"' + (F.loc === 'KC' ? ' selected' : '') + '>Kansas City</option>'
-        : '<option value="' + lock.region + '">' + (lock.region === 'SD' ? 'San Diego' : 'Kansas City') + '</option>') +
-      '</select></div></div></div>' +
-      '<div id="krStaffBody"><div class="hint">Loading coach sessions…</div></div>';
+      '<div class="field"><label>Location</label><div class="kr-bcn">San Diego only</div></div></div></div>' +
+      '<div id="krStaffBody"><div class="hint">Loading San Diego coach sessions…</div></div>';
 
-    var locOK = function (loc) {
-      if (F.loc === 'SD') return KR.region(loc) === 'SD';
-      if (F.loc === 'KC') return KR.region(loc) === 'KC';
-      return staffLocMatches(loc);
-    };
+    var locOK = function (loc) { return KR.region(loc) === 'SD'; };
 
+    if (!lock.owner && lock.region && lock.region !== 'SD') {
+      var blocked = document.getElementById('krStaffBody');
+      if (blocked) blocked.innerHTML = '<div class="card"><div class="card-b"><div class="empty">This payroll view is San Diego only.</div></div></div>';
+      return;
+    }
     if (!KR.live()) {
       var empty = document.getElementById('krStaffBody');
-      if (empty) empty.innerHTML = '<div class="card"><div class="card-b"><div class="empty">Connect to the live database to load coach sessions, attendance, and payout estimates. Nothing is calculated from demo data.</div></div></div>';
+      if (empty) empty.innerHTML = '<div class="card"><div class="card-b"><div class="empty">Connect to the live database to load San Diego coach sessions, attendance, and payout estimates. Nothing is calculated from demo data.</div></div></div>';
       return;
     }
     try {
@@ -193,7 +191,7 @@
         '<div class="dk"><div class="l">Sessions</div><div class="n">' + totS + '</div><div class="hint">' + esc(R.label) + ' · ' + R.from + ' → ' + R.to + '</div></div>' +
         '<div class="dk"><div class="l">Attendance</div><div class="n">' + totA + '</div><div class="hint">checked-in players + privates</div></div>' +
         '<div class="dk"><div class="l">Est. payout</div><div class="n">' + money(totP) + '</div><div class="hint">sessions × coach rate</div></div>' +
-        '<div class="dk"><div class="l">Coaches</div><div class="n">' + rows.length + '</div><div class="hint">' + (lock.owner ? 'all locations you can see' : 'your location only') + '</div></div></div>' +
+        '<div class="dk"><div class="l">Coaches</div><div class="n">' + rows.length + '</div><div class="hint">San Diego only</div></div></div>' +
         '<div class="card"><div class="card-h">Payroll estimate <span class="hint">A class counts once per date when at least one player checked in. Privates count when attended or no-show.</span></div>' +
         '<div class="card-b" style="padding:0"><div class="kr-table-wrap kr-staff-table"><table class="kr-table"><thead><tr><th>Coach</th><th>Loc</th><th>Group classes</th><th>Class check-ins</th><th>Privates</th><th>Attendance</th><th>Rate</th><th>Est. pay</th></tr></thead><tbody>' +
         (rows.length ? rows.map(function (r) {
@@ -208,7 +206,7 @@
             '<div class="kr-staff-card-pay"><span>' + (r.rate ? money(r.rate) + '/session' : 'Rate not set') + '</span><b>' + money(r.pay) + '</b></div></div>';
         }).join('') : '<div class="empty" style="padding:18px">No coached sessions in this range for the selected location.</div>') + '</div>' +
         '</div></div>' +
-        '<div class="hint" style="margin-top:10px">Pay uses each coach’s per-session rate from Setup. Card surcharges never change coach pay. Branch staff only see their own location.</div>';
+        '<div class="hint" style="margin-top:10px">Pay uses each coach’s per-session rate from Setup. Card surcharges never change coach pay. This payroll view includes San Diego classes and privates only.</div>';
     } catch (e) {
       KR.err('Couldn’t load staff dashboard', e);
     }
@@ -218,7 +216,10 @@
     if (!(await KR.isOwner())) return alert('Only owners can change coach rates.');
     var rate = Number(value);
     if (!isFinite(rate) || rate < 0) return alert('Enter a valid rate.');
-    var r = await sb.from('coaches').update({ rate: rate }).eq('name', name).select('id,name,rate');
+    var found = await sb.from('coaches').select('id,name,location').eq('name', name);
+    var sdCoach = ((found && found.data) || []).find(function (c) { return KR.region(c.location) === 'SD'; });
+    if (!sdCoach) return alert('Rates on this screen can be changed only for San Diego coaches.');
+    var r = await sb.from('coaches').update({ rate: rate }).eq('id', sdCoach.id).select('id,name,rate');
     if (r.error) return KR.err('Couldn’t save rate', r.error);
     KR.toast('Rate saved', name + ' · ' + money(rate) + '/session');
     KR.renderStaffDash();
@@ -227,7 +228,7 @@
   KR.staffCsv = function () {
     var rows = KR._staffRows || [];
     var R = KR._staffRange || {};
-    KR.download('refine-staff-payroll-' + (R.from || '') + '-to-' + (R.to || '') + '.csv', KR.csv(rows, [
+    KR.download('refine-sd-staff-payroll-' + (R.from || '') + '-to-' + (R.to || '') + '.csv', KR.csv(rows.filter(function (r) { return String(r.loc || '') === 'SD'; }), [
       ['name', 'Coach'], ['loc', 'Location'], ['classes', 'Group classes'], ['classAtt', 'Class check-ins'],
       ['priv', 'Privates'], ['attendance', 'Attendance'], ['sessions', 'Sessions'], ['rate', 'Rate'], ['pay', 'Est. pay']
     ]));
@@ -236,7 +237,7 @@
   KR.renderAutoComms = async function () {
     KR.ensureNav();
     var own = await KR.isOwner();
-    app.innerHTML = '<div class="page-head"><div><h1>Auto-comms</h1><div class="hint">24-hour session reminders and low-credit nudges. Master switch defaults OFF.</div></div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h1>Auto-comms</h1><div class="hint">San Diego only. 24-hour session reminders and low-credit nudges. Master switch defaults OFF.</div></div></div>' +
       KR.errBox() + '<div id="krAcBody"><div class="hint">Loading settings…</div></div>';
     var probe = await KR.autoPost({ probe: true });
     var defaults = {
@@ -277,7 +278,7 @@
       '</div></div></div>' +
       '<div class="card" style="margin-top:14px"><div class="card-h">Dry-run preview <span class="hint">Who would receive a nudge — nothing is sent</span></div><div class="card-b">' +
       '<div class="kr-filters"><div class="field"><label>Kind</label><select id="acDryKind"><option value="all">Reminders + low credit</option><option value="reminder">Reminders only</option><option value="low_credit">Low credit only</option></select></div>' +
-      '<div class="field"><label>Location</label><select id="acDryLoc"><option value="all">All locations</option><option value="SD">San Diego</option><option value="KC">Kansas City</option></select></div>' +
+      '<div class="field"><label>Location</label><div class="kr-bcn">San Diego only</div></div>' +
       '<div class="field"><label>&nbsp;</label><button class="btn btn-primary" onclick="KR.autoDry()">Preview who would be emailed today</button></div></div>' +
       '<div id="krAcDry" class="hint" style="margin-top:10px">Run a dry-run to see the list. Emails stay redacted.</div>' +
       '</div></div>';
@@ -324,7 +325,7 @@
     var r = await KR.autoPost({
       dry_run: true,
       kind: (document.getElementById('acDryKind') || {}).value || 'all',
-      region: (document.getElementById('acDryLoc') || {}).value || 'all'
+      region: 'SD'
     });
     if (!box) return;
     if (!r || r.ok === false) { box.innerHTML = '<div class="kr-err" style="display:block">' + esc((r && (r.error || r.reason)) || 'Dry-run failed') + '</div>'; return; }

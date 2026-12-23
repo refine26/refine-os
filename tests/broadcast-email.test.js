@@ -149,9 +149,12 @@ function testComposerAndSendPaths() {
   assert.ok(ops.includes('RefineBroadcast.html'));
   assert.ok(ops.includes('KR.bcSend=async function(){') && ops.includes('html:c.html,text:c.text'), 'live broadcast must send branded html + text');
   assert.ok(ops.includes('KR.bcTest=async function(){') && ops.includes('html:c.html,text:c.text,test:true'), 'test send must use the same branded html + text');
-  assert.ok(page.includes('broadcast-email.js?v=kr1630-6'));
-  assert.ok(page.includes('staff-ops.js?v=kr1630-6'));
-  assert.ok(page.includes('broadcast-merge.js?v=kr1630-6'));
+  assert.ok(page.includes('broadcast-email.js?v=kr1630-7'));
+  assert.ok(page.includes('staff-ops.js?v=kr1630-7'));
+  assert.ok(page.includes('broadcast-merge.js?v=kr1630-7'));
+  assert.ok(ops.includes('San Diego only'));
+  assert.ok(ops.includes('KR.bcOnlySD'));
+  assert.ok(!ops.includes('Kansas City only'));
   assert.ok(ops.includes('{{first_name}}') || ops.includes('RefineBroadcastMerge'));
   assert.ok(ops.includes('Preview recipient list'));
   assert.ok(ops.includes("['active30'"));
