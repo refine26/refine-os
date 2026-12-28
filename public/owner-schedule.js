@@ -247,11 +247,12 @@
           'openEventDetail(\'' + jsa(it.id) + '\',\'' + iso + '\')';
         if (it.kind === 'request') {
           html += '<div class="os-item k-request pending">' +
-            '<span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
-            '<span class="os-body"><b>' + esc(it.title) + '</b><small>' + esc(it.meta || '') + '</small>' +
-            '<span class="os-req-acts"><button type="button" class="btn btn-primary" onclick="osActRequest(\'' + jsa(it.id) + '\')">Offer a time</button>' +
-            '<button type="button" class="btn" onclick="typeof lrDecline===\'function\'&&lrDecline(\'' + jsa(it.id) + '\')">Decline</button></span></span>' +
-            '<span class="os-tag">Request</span></div>';
+            '<div class="os-req-top"><span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
+            '<span class="os-body"><b>' + esc(it.title) + '</b><small>' + esc(it.meta || '') + '</small></span>' +
+            '<span class="os-tag">Request</span></div>' +
+            '<span class="os-req-acts"><button type="button" class="btn btn-primary" onclick="typeof lrApprove===\'function\'&&lrApprove(\'' + jsa(it.id) + '\')">Approve</button>' +
+            '<button type="button" class="btn" onclick="osActRequest(\'' + jsa(it.id) + '\')">Offer a time</button>' +
+            '<button type="button" class="btn" onclick="typeof lrDecline===\'function\'&&lrDecline(\'' + jsa(it.id) + '\')">Decline</button></span></div>';
         } else {
           html += '<button type="button" class="os-item k-' + it.kind + '" onclick="' + click + '">' +
             '<span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
@@ -294,7 +295,13 @@
     '.os-item{width:100%;display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;margin:0 0 8px;border-left:4px solid #2e7dff}',
     '.os-item.k-private{border-left-color:#15803d}',
     '.os-item.k-request{border-left-color:#dc2626;background:#fff5f5}',
-    '.os-item.pending{box-shadow:0 0 0 2px rgba(220,38,38,.22)}',
+    '.os-list{max-width:100%;overflow-x:hidden}',
+    '.os-item{max-width:100%;box-sizing:border-box}',
+    '.os-item.k-request{display:flex;flex-direction:column;align-items:stretch;gap:8px}',
+    '.os-req-top{display:flex;gap:10px;align-items:flex-start;min-width:0;width:100%}',
+    '.os-req-top .os-body{flex:1;min-width:0}',
+    '.os-req-top .os-tag{flex:0 0 auto}',
+    '.os-item.pending{box-shadow:inset 0 0 0 2px rgba(220,38,38,.28)}',
     '.os-time{flex:0 0 72px;font-weight:800}',
     '.os-body{flex:1;min-width:0;display:flex;flex-direction:column}',
     '.os-body small{color:var(--ink-2)}',
@@ -303,8 +310,8 @@
     '.os-tag{font-size:11px;font-weight:800;border-radius:999px;padding:3px 8px;background:#eef2fe;color:#1e63e6}',
     '.os-item.k-private .os-tag{background:#e8f8ee;color:#166534}',
     '.os-item.k-request .os-tag{background:#fee2e2;color:#b91c1c}',
-    '.os-req-acts{display:flex;gap:6px;margin-top:8px}',
-    '.os-req-acts .btn{min-height:36px}'
+    '.os-req-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;width:100%}',
+    '.os-req-acts .btn{flex:1 1 96px;min-height:40px;min-width:0}'
   ].join('');
   document.head.appendChild(css);
 })(typeof window !== 'undefined' ? window : global);
