@@ -1995,7 +1995,7 @@ function lrCardHtml(r){
       (r.decided_by?`<div class="hint" style="margin-top:3px">By ${esc(r.decided_by)}${r.decided_at?' · '+esc(lrFmtTs(r.decided_at,r.offer_location||r.location)):''}</div>`:'')+`</div>`;
   }
   const reply=r.reply_note?`<div class="lr-note"><b>Your reply to the family:</b> ${esc(r.reply_note)}</div>`:'';
-  const acts=open?`<div class="lr-acts"><button class="btn btn-primary" onclick="lrOffer('${jsa(r.id)}')">${st==='offered'?'Change offer':'Offer a time'}</button><button class="btn" onclick="lrDecline('${jsa(r.id)}')">Decline</button>${TABLE_MODE&&r.client_id?`<button class="btn" onclick="lrOpenClient('${jsa(r.client_id)}')">View client</button>`:''}</div>`
+  const acts=open?`<div class="lr-acts"><button class="btn btn-primary" onclick="lrApprove('${jsa(r.id)}')">Approve</button><button class="btn" onclick="lrOffer('${jsa(r.id)}')">${st==='offered'?'Change offer':'Offer a time'}</button><button class="btn" onclick="lrDecline('${jsa(r.id)}')">Decline</button>${TABLE_MODE&&r.client_id?`<button class="btn" onclick="lrOpenClient('${jsa(r.client_id)}')">View client</button>`:''}</div>`
     :(TABLE_MODE&&r.client_id?`<div class="lr-acts"><button class="btn btn-sm" onclick="lrOpenClient('${jsa(r.client_id)}')">View client</button></div>`:'');
   return `<div class="lr-card is-${esc(st)}" data-lr="${esc(r.id)}">
     <div class="lr-top"><div><div class="lr-name">${esc(r.player_name||'Unknown player')}${r.age_group?` <span class="lr-sub" style="font-weight:600">${esc(r.age_group)}</span>`:''}</div>
@@ -2055,11 +2055,21 @@ async function lrCoachList(){
   LR.coaches=rows.filter(c=>c&&c.name);return LR.coaches;
 }
 function lrFind(id){return (LR.rows||[]).find(r=>String(r.id)===String(id))||(LR.openRows||[]).find(r=>String(r.id)===String(id));}
+async function lrEnsure(id){
+  let r=lrFind(id);if(r)return r;
+  const res=await lrCall('rb_lr_staff_list',{p_status:'open',p_limit:200});
+  if(res.ok)LR.openRows=lrRowsOf(res.data);
+  return lrFind(id);
+}
+// Approve uses the same offer RPC as the Lesson requests tab. The server marks the offer
+// "approved" when the time sits inside a window the family asked for and the coach matches.
+async function lrApprove(id){return lrOffer(id,'approve');}
 function lrErrBox(msg,code){const e=document.getElementById('lrErr');if(!e)return;e.innerHTML=esc(msg)+(code?`<small>Code: ${esc(code)}</small>`:'');e.style.display=msg?'block':'none';}
 function lrSetBusy(b){document.querySelectorAll('#lrModal .modal-f .btn').forEach(x=>{x.disabled=b;});const p=document.getElementById('lrGo');if(p){if(b){p.dataset.t=p.textContent;p.textContent='Working…';}else if(p.dataset.t)p.textContent=p.dataset.t;}}
 function lrCount(){const t=document.getElementById('lr_note'),c=document.getElementById('lrCnt');if(t&&c)c.textContent=t.value.length+'/500';}
-async function lrOffer(id){
-  const r=lrFind(id);if(!r)return;
+async function lrOffer(id,mode){
+  const r=await lrEnsure(id);if(!r)return;
+  const approving=mode==='approve';
   const coaches=await lrCoachList();
   const wins=Array.isArray(r.windows)?r.windows:[];const w0=wins[0]||{};
   const reoffer=r.status==='offered'&&r.offer_date;
@@ -2071,7 +2081,7 @@ async function lrOffer(id){
   const locs=LOCATIONS.slice();if(loc&&!locs.includes(loc))locs.unshift(loc);
   const coachOpts=`<option value="">Choose a coach…</option>`+coaches.map(c=>`<option value="${esc(c.name)}" ${c.name===coachSel?'selected':''}>${esc(c.name)}${c.location?' ('+esc(c.location)+')':''}</option>`).join('');
   const html=`<div class="modal-bg lr-modal" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" id="lrModal" style="max-width:520px" data-id="${esc(r.id)}">
-    <div class="modal-h"><div><h3>${reoffer?'Change offer':'Offer a time'}</h3><div class="hint">${esc(r.player_name||'Player')} · ${esc(lrTypeLabel(r))}</div></div><button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
+    <div class="modal-h"><div><h3>${approving?'Approve request':(reoffer?'Change offer':'Offer a time')}</h3><div class="hint">${esc(r.player_name||'Player')} · ${esc(lrTypeLabel(r))}</div></div><button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
     <div class="modal-b">
       <div id="lrErr" class="lr-err" role="alert"></div>
       <div class="hint" style="margin-bottom:6px">Family asked for ${r.coach_pref?esc(r.coach_pref):'any coach'} at ${esc(r.location||'—')}. Tap a window to use it:</div>
@@ -2089,7 +2099,7 @@ async function lrOffer(id){
       <div class="hint" style="margin-top:10px">The slot is held for the family (48 hours by default, never later than 2 hours before the session). They book it themselves with a credit or by paying. You don't touch credits.</div>
       <div class="lr-credits ${Number(r.private_credits||0)>0?'':'none'}">Family has ${Number(r.private_credits||0)} private credit${Number(r.private_credits||0)===1?'':'s'}</div>
     </div>
-    <div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="lrGo" onclick="lrSubmitOffer()">${reoffer?'Send updated offer':'Send offer'}</button></div>
+    <div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="lrGo" onclick="lrSubmitOffer()">${approving?'Approve request':(reoffer?'Send updated offer':'Send offer')}</button></div>
   </div></div>`;
   closeModal();document.body.insertAdjacentHTML('beforeend',html);lrCount();lrKind();lrFitModal();
 }
@@ -2143,8 +2153,8 @@ async function lrSubmitOffer(){
   LR.flash={msg:`${d.kind==='approved'?'Approved':'Counter-offer sent'}: ${r.player_name||'family'} can now book ${lrFmtDate(date)} · ${t12Range(start,end)} with ${coach}${d.expires_at?'. Held until '+lrFmtTs(d.expires_at,loc):''}.`};
   lrAfterAction();
 }
-function lrDecline(id){
-  const r=lrFind(id);if(!r)return;
+async function lrDecline(id){
+  const r=await lrEnsure(id);if(!r)return;
   const html=`<div class="modal-bg lr-modal" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" id="lrModal" style="max-width:480px" data-id="${esc(r.id)}">
     <div class="modal-h"><div><h3>Decline request</h3><div class="hint">${esc(r.player_name||'Player')} · ${esc(lrTypeLabel(r))}</div></div><button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
     <div class="modal-b">
@@ -2171,6 +2181,7 @@ async function lrSubmitDecline(){
 }
 function lrAfterAction(){
   if(state.mod==='schedule'&&state.schedTab==='requests'){renderLessonRequests();}
+  else if(state.mod==='schedule'&&typeof renderSchedule==='function'){renderSchedule();}
   else lrProbe(true);
 }
 /* ===== end Lesson requests ===== */

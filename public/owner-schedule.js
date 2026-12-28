@@ -247,11 +247,12 @@
           'openEventDetail(\'' + jsa(it.id) + '\',\'' + iso + '\')';
         if (it.kind === 'request') {
           html += '<div class="os-item k-request pending">' +
-            '<span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
-            '<span class="os-body"><b>' + esc(it.title) + '</b><small>' + esc(it.meta || '') + '</small>' +
-            '<span class="os-req-acts"><button type="button" class="btn btn-primary" onclick="osActRequest(\'' + jsa(it.id) + '\')">Offer a time</button>' +
-            '<button type="button" class="btn" onclick="typeof lrDecline===\'function\'&&lrDecline(\'' + jsa(it.id) + '\')">Decline</button></span></span>' +
-            '<span class="os-tag">Request</span></div>';
+            '<div class="os-req-top"><span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
+            '<span class="os-body"><b>' + esc(it.title) + '</b><small>' + esc(it.meta || '') + '</small></span>' +
+            '<span class="os-tag">Request</span></div>' +
+            '<span class="os-req-acts"><button type="button" class="btn btn-primary" onclick="typeof lrApprove===\'function\'&&lrApprove(\'' + jsa(it.id) + '\')">Approve</button>' +
+            '<button type="button" class="btn" onclick="osActRequest(\'' + jsa(it.id) + '\')">Offer a time</button>' +
+            '<button type="button" class="btn" onclick="typeof lrDecline===\'function\'&&lrDecline(\'' + jsa(it.id) + '\')">Decline</button></span></div>';
         } else {
           html += '<button type="button" class="os-item k-' + it.kind + '" onclick="' + click + '">' +
             '<span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
@@ -289,22 +290,29 @@
     '.os-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--ink-2)}',
     '.os-field select{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:inherit;background:#fff;color:var(--ink)}',
     '.os-nav{display:flex;gap:8px;align-items:center;margin:0 0 12px}',
-    '.os-day{margin:0 0 14px}',
-    '.os-day h2{font-size:13px;margin:0 0 6px;color:var(--ink-2)}',
+    '.os-day{margin:18px 0 14px}',
+    '.os-day:first-child{margin-top:2px}',
+    '.os-day h2{font-size:16px;font-weight:800;margin:0 0 8px;color:#101522;letter-spacing:-0.01em}',
     '.os-item{width:100%;display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;margin:0 0 8px;border-left:4px solid #2e7dff}',
-    '.os-item.k-private{border-left-color:#7c3aed}',
-    '.os-item.k-request{border-left-color:#d9900a;background:#fffaf0}',
-    '.os-item.pending{box-shadow:0 0 0 2px rgba(217,144,10,.25)}',
+    '.os-item.k-private{border-left-color:#15803d}',
+    '.os-item.k-request{border-left-color:#dc2626;background:#fff5f5}',
+    '.os-list{max-width:100%;overflow-x:hidden}',
+    '.os-item{max-width:100%;box-sizing:border-box}',
+    '.os-item.k-request{display:flex;flex-direction:column;align-items:stretch;gap:8px}',
+    '.os-req-top{display:flex;gap:10px;align-items:flex-start;min-width:0;width:100%}',
+    '.os-req-top .os-body{flex:1;min-width:0}',
+    '.os-req-top .os-tag{flex:0 0 auto}',
+    '.os-item.pending{box-shadow:inset 0 0 0 2px rgba(220,38,38,.28)}',
     '.os-time{flex:0 0 72px;font-weight:800}',
     '.os-body{flex:1;min-width:0;display:flex;flex-direction:column}',
     '.os-body small{color:var(--ink-2)}',
     '.os-count{display:inline-block;margin-top:3px;font-size:12px;font-weight:800;color:#1e63e6}',
     '.os-count.full{color:#b42318}',
     '.os-tag{font-size:11px;font-weight:800;border-radius:999px;padding:3px 8px;background:#eef2fe;color:#1e63e6}',
-    '.os-item.k-private .os-tag{background:#f5f0ff;color:#6d28d9}',
-    '.os-item.k-request .os-tag{background:#fff3cd;color:#8a5a00}',
-    '.os-req-acts{display:flex;gap:6px;margin-top:8px}',
-    '.os-req-acts .btn{min-height:36px}'
+    '.os-item.k-private .os-tag{background:#e8f8ee;color:#166534}',
+    '.os-item.k-request .os-tag{background:#fee2e2;color:#b91c1c}',
+    '.os-req-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;width:100%}',
+    '.os-req-acts .btn{flex:1 1 96px;min-height:40px;min-width:0}'
   ].join('');
   document.head.appendChild(css);
 })(typeof window !== 'undefined' ? window : global);
