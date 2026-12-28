@@ -36,8 +36,8 @@ function locShort(loc){return String(loc||'').split(' - ')[0];}
 function fmtDate(iso){return parseISO(iso).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});}
 function eventsForDate(iso){
   const dow=parseISO(iso).getDay();
-  if(dow===1||dow===3) return [{id:'c1',type:'class',name:'U8 - U12 Technical Class',coach:'Brennan Williams',start:'18:15',loc:'San Diego - Refine SD'}];
-  if(dow===6) return [{id:'c2',type:'class',name:'High School Age Technical',coach:'Kennedy Wesley',start:'10:00',loc:'San Diego - Refine SD'}];
+  if(dow===1||dow===3) return [{id:'c1',type:'class',name:'U8 - U12 Technical Class',coach:'Brennan Williams',start:'18:15',loc:'San Diego - Refine SD',cap:8}];
+  if(dow===6) return [{id:'c2',type:'class',name:'High School Age Technical',coach:'Kennedy Wesley',start:'10:00',loc:'San Diego - Refine SD',cap:10}];
   return [];
 }
 function openEventDetail(){}
@@ -55,10 +55,19 @@ var sb={
       select:function(){return api;}, eq:function(){return api;}, order:function(){return api;}, limit:function(){return api;},
       gte:function(){return api;}, lte:function(){return api;},
       then:function(res){
-        if(table==='bookings') return Promise.resolve(res({data:[
+        if(table==='bookings') return Promise.resolve(res({data:(new URLSearchParams(location.search).get('screen')==='attendance'?[
           {class_date:'2026-12-17',class_name:'U8 - U12 Technical Class',class_id:'dbcu812',status:'Attended'},
           {class_date:'2026-12-10',class_name:'U8 - U12 Technical Class',class_id:'dbcu812',status:'No-show'}
-        ]}));
+        ]:[
+          {class_id:'c1',class_date:'2026-12-28',status:'Booked'},
+          {class_id:'c1',class_date:'2026-12-28',status:'Booked'},
+          {class_id:'c1',class_date:'2026-12-28',status:'Attended'},
+          {class_id:'c1',class_date:'2026-12-28',status:'Cancelled',cancel_reason:'early_cancel'},
+          {class_id:'c1',class_date:'2026-12-30',status:'Booked'},
+          {class_id:'c2',class_date:'2027-01-02',status:'Booked'},
+          {class_id:'c2',class_date:'2027-01-02',status:'Booked'}
+        ])}));
+        if(table==='class_session_overrides') return Promise.resolve(res({data:[]}));
         if(table==='appointments') return Promise.resolve(res({data:(new URLSearchParams(location.search).get('screen')==='attendance'?[]:[
           {id:'a1',date:'2026-12-28',start_time:'10:30',client_name:'Mary Solouki',coach:'Christian Duke',location:'San Diego - Refine SD',lesson_type:'private',status:'Booked'}
         ]).concat([
