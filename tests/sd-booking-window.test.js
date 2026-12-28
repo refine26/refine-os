@@ -21,6 +21,10 @@ assert.strictEqual(SD.shouldBlockGroup('San Diego', '2026-12-28', '18:00', 0, no
 assert.strictEqual(SD.shouldBlockGroup('San Diego', '2026-12-28', '18:00', 1, now), false);
 assert.strictEqual(SD.shouldBlockGroup('Lenexa', '2026-12-28', '18:00', 0, now), false);
 
+const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'public/sd-booking-window.js'), 'utf8');
+assert.ok(!src.includes('coach is already scheduled'));
+assert.ok(src.includes('return openBook.apply(this, arguments)'));
+
 assert.ok(SD.message.includes('(785) 260-4474'));
 assert.strictEqual(SD.phone, '+17852604474');
 assert.strictEqual(SD.isWindowMessage(SD.message), true);

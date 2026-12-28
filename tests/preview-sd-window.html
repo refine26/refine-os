@@ -34,14 +34,15 @@ function closeModal(){var m=document.getElementById('modalBg');if(m)m.remove();}
 const screen = new URLSearchParams(location.search).get('screen') || 'private';
 const stage = document.getElementById('stage');
 if (screen === 'group-open') {
+  // Same booking sheet the app already used before this change. No extra dialog.
   stage.innerHTML = '<div class="modal-bg" style="align-items:flex-start;padding-top:48px"><div class="modal">' +
     '<div class="modal-h"><div><h3>U8 - U12 Technical Class</h3><div class="hint">Monday, December 28</div></div><button class="x" type="button">×</button></div>' +
     '<div class="modal-b">' +
     '<div class="info-row"><span class="k">Start</span><span>6:15 PM</span></div>' +
+    '<div class="info-row"><span class="k">Coach</span><span>Kaden</span></div>' +
+    '<div class="info-row"><span class="k">Spots left</span><span>5</span></div>' +
     '<div class="info-row"><span class="k">Location</span><span>San Diego - Refine SD</span></div>' +
-    '<div class="info-row"><span class="k">Already booked</span><span>3 players</span></div>' +
-    '<div class="info-row"><span class="k">Pays with</span><span>Class pack · 4 left</span></div>' +
-    '<p class="hint" style="margin:12px 0 0">A coach is already scheduled, so this class can still be booked inside 24 hours.</p>' +
+    '<div class="info-row"><span class="k">Pays with</span><span>Class pack · 4 left → 3</span></div>' +
     '</div><div class="modal-f" style="gap:8px"><button class="btn" type="button">Not now</button><button class="btn btn-primary" type="button">Book Mateo</button></div></div></div>';
 } else if (screen === 'group-empty') {
   stage.innerHTML = '<div class="card"><div style="font-weight:800;font-size:17px">Ball Mastery</div><div class="hint">San Diego · today · 5:00 PM · 0 booked</div></div>';
