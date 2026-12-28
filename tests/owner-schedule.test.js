@@ -28,6 +28,7 @@ assert.ok(!src.includes('#6d28d9'));
 assert.ok(src.includes('>Approve</button>'));
 assert.ok(src.includes('>Offer a time</button>'));
 assert.ok(src.includes('>Decline</button>'));
+assert.ok(src.includes('.os-day h2{font-size:16px;font-weight:800'));
 assert.ok(src.includes('os-req-top'));
 assert.ok(src.includes('flex-wrap:wrap'));
 assert.ok(src.includes('inset 0 0 0 2px'));
