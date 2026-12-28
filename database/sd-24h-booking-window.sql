@@ -1,6 +1,7 @@
--- San Diego 24-hour client booking window.
+-- San Diego 6-hour client booking window.
 -- DO NOT RUN on production until Kaden approves.
 -- Kansas City is unchanged. Staff and admin bookings are not blocked.
+-- Function and trigger names keep the historical sd_24h / sd_within_24h labels.
 --
 -- Why triggers instead of rewriting rb_book_core / create_portal_order:
 -- those functions are large and live only in the database. Triggers add the
@@ -9,14 +10,14 @@
 -- Paid private lessons are fulfilled later by the Airwallex webhook using the
 -- service role. The appointment trigger skips the service role so a payment
 -- that already started is not stranded. The portal_orders trigger blocks a
--- client from starting that payment inside the 24-hour window.
+-- client from starting that payment inside the 6-hour window.
 
 create or replace function public.sd_24h_window_message()
 returns text
 language sql
 immutable
 as $$
-  select 'This is within our 24-hour booking period. If you would like to book into this session, please text or call (785) 260-4474.';
+  select 'This is within our 6-hour booking period. If you would like to book into this session, please text or call (785) 260-4474.';
 $$;
 
 create or replace function public.sd_within_24h(p_start timestamptz)
@@ -24,7 +25,7 @@ returns boolean
 language sql
 stable
 as $$
-  select p_start is not null and p_start < now() + interval '24 hours';
+  select p_start is not null and p_start < now() + interval '6 hours';
 $$;
 
 create or replace function public.sd_24h_bypass()

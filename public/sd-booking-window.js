@@ -1,8 +1,10 @@
-/* San Diego client booking window. Kansas City and staff bookings are unchanged. */
+/* San Diego client booking window. Kansas City and staff bookings are unchanged.
+   Clients cannot book a covered session that starts within 6 hours. */
 (function (root) {
   'use strict';
 
-  var MSG = 'This is within our 24-hour booking period. If you would like to book into this session, please text or call (785) 260-4474.';
+  var MSG = 'This is within our 6-hour booking period. If you would like to book into this session, please text or call (785) 260-4474.';
+  var WINDOW_MS = 6 * 3600 * 1000;
   var PHONE = '+17852604474';
 
   function isSD(loc) {
@@ -45,11 +47,12 @@
   function within24h(dateISO, hhmm, loc, nowMs) {
     var start = zonedStartMs(dateISO, hhmm, loc);
     var now = nowMs == null ? Date.now() : nowMs;
-    return isFinite(start) && start < now + 24 * 3600 * 1000;
+    return isFinite(start) && start < now + WINDOW_MS;
   }
 
   function isWindowMessage(msg) {
-    return /24-hour booking period/i.test(String(msg || ''));
+    // Match the current window copy and the previous window copy during rollout.
+    return /(?:6|24)-hour booking period/i.test(String(msg || ''));
   }
 
   function shouldBlockPrivate(loc, dateISO, hhmm, nowMs) {
@@ -78,7 +81,7 @@
 
   function show() {
     var html = '<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal sd24" style="max-width:420px">' +
-      '<div class="modal-h"><div><h3>24-hour booking period</h3><div class="hint">San Diego</div></div><button class="x" type="button" onclick="closeModal()" aria-label="Close">×</button></div>' +
+      '<div class="modal-h"><div><h3>6-hour booking period</h3><div class="hint">San Diego</div></div><button class="x" type="button" onclick="closeModal()" aria-label="Close">×</button></div>' +
       '<div class="modal-b"><p class="sd24-copy">' + MSG + '</p>' +
       '<div class="sd24-acts">' +
         '<a class="btn btn-primary" href="tel:' + PHONE + '">Call (785) 260-4474</a>' +

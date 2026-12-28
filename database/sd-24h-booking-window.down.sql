@@ -1,5 +1,5 @@
 -- Down migration for database/sd-24h-booking-window.sql
--- Removes the San Diego 24-hour triggers and helper functions only.
+-- Removes the San Diego booking-window triggers and helper functions only.
 -- Does not change bookings, appointments, lesson requests, orders, or credits.
 
 drop trigger if exists sd_24h_guard_booking on public.bookings;
