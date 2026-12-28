@@ -1,7 +1,33 @@
 /* Simplified schedule for a coach record with agenda_schedule = true.
    Everyone else keeps the existing Schedule screen. */
-(function () {
+(function (root) {
   'use strict';
+
+  function isActiveBooking(row) {
+    if (!row) return false;
+    var status = String(row.status || '');
+    if (typeof StaffFixes !== 'undefined' && StaffFixes.isCancelStatus(status)) return false;
+    if (/cancel/i.test(status)) return false;
+    if (String(row.cancel_reason || '') === 'early_cancel') return false;
+    return true;
+  }
+
+  function sessionCapacity(classCap, overrideCap) {
+    var over = Number(overrideCap);
+    if (isFinite(over) && over > 0) return over;
+    var cap = Number(classCap);
+    if (isFinite(cap) && cap > 0) return cap;
+    return 8;
+  }
+
+  function fillLabel(booked, capacity) {
+    return Math.max(0, Number(booked) || 0) + '/' + sessionCapacity(capacity);
+  }
+
+  var countsApi = { isActiveBooking: isActiveBooking, sessionCapacity: sessionCapacity, fillLabel: fillLabel };
+  root.OwnerScheduleCounts = countsApi;
+  if (typeof module !== 'undefined' && module.exports) module.exports = countsApi;
+
   if (typeof renderSchedule !== 'function' || typeof StaffFixes === 'undefined') return;
 
   var prev = renderSchedule;
@@ -72,7 +98,8 @@
           date: iso, time: e.start || '', kind: 'class',
           title: e.name || 'Group class',
           meta: (e.coach || '') + (e.loc ? ' • ' + locShort(e.loc) : ''),
-          id: e.id
+          id: e.id,
+          cap: e.cap
         });
       });
     });
@@ -121,7 +148,39 @@
         });
       } catch (e) {}
     }
+    await fillClassCounts(items, from, to);
     return items.filter(function (it) { return kindOk(it.kind); });
+  }
+
+  async function fillClassCounts(items, from, to) {
+    var classes = items.filter(function (it) { return it.kind === 'class'; });
+    if (!classes.length || typeof sb === 'undefined' || !sb) return;
+    try {
+      var packed = await Promise.all([
+        sb.from('bookings').select('class_id,class_date,status,cancel_reason').gte('class_date', from).lte('class_date', to).limit(10000),
+        sb.from('class_session_overrides').select('class_id,class_date,capacity,ext_booked').gte('class_date', from).lte('class_date', to)
+      ]);
+      if ((packed[0] && packed[0].error) || (packed[1] && packed[1].error)) return;
+      var booked = {};
+      ((packed[0] && packed[0].data) || []).forEach(function (b) {
+        if (!isActiveBooking(b)) return;
+        var key = b.class_id + '|' + String(b.class_date).slice(0, 10);
+        booked[key] = (booked[key] || 0) + 1;
+      });
+      var overrides = {};
+      ((packed[1] && packed[1].data) || []).forEach(function (o) {
+        overrides[o.class_id + '|' + String(o.class_date).slice(0, 10)] = o;
+      });
+      classes.forEach(function (it) {
+        var key = it.id + '|' + it.date;
+        var ov = overrides[key] || {};
+        var n = (booked[key] || 0) + (Number(ov.ext_booked) || 0);
+        var cap = sessionCapacity(it.cap, ov.capacity);
+        it.booked = n;
+        it.cap = cap;
+        it.fill = fillLabel(n, cap);
+      });
+    } catch (e) {}
   }
 
   function label() {
@@ -196,7 +255,9 @@
         } else {
           html += '<button type="button" class="os-item k-' + it.kind + '" onclick="' + click + '">' +
             '<span class="os-time">' + esc(it.time ? t12(it.time) : '—') + '</span>' +
-            '<span class="os-body"><b>' + esc(it.title) + '</b><small>' + esc(it.meta || '') + '</small></span>' +
+            '<span class="os-body"><b>' + esc(it.title) + '</b><small>' + esc(it.meta || '') + '</small>' +
+            (it.kind === 'class' && it.fill ? '<small class="os-count' + (it.cap > 0 && it.booked >= it.cap ? ' full' : '') + '">' + esc(it.fill) + '</small>' : '') +
+            '</span>' +
             '<span class="os-tag">' + (it.kind === 'class' ? 'Group' : 'Private') + '</span></button>';
         }
       });
@@ -237,6 +298,8 @@
     '.os-time{flex:0 0 72px;font-weight:800}',
     '.os-body{flex:1;min-width:0;display:flex;flex-direction:column}',
     '.os-body small{color:var(--ink-2)}',
+    '.os-count{display:inline-block;margin-top:3px;font-size:12px;font-weight:800;color:#1e63e6}',
+    '.os-count.full{color:#b42318}',
     '.os-tag{font-size:11px;font-weight:800;border-radius:999px;padding:3px 8px;background:#eef2fe;color:#1e63e6}',
     '.os-item.k-private .os-tag{background:#f5f0ff;color:#6d28d9}',
     '.os-item.k-request .os-tag{background:#fff3cd;color:#8a5a00}',
@@ -244,4 +307,4 @@
     '.os-req-acts .btn{min-height:36px}'
   ].join('');
   document.head.appendChild(css);
-})();
+})(typeof window !== 'undefined' ? window : global);
