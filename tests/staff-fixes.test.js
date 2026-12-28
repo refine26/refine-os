@@ -40,6 +40,13 @@ function testScheduleDefaultsToSanDiegoAndListsAccess() {
   assert.strictEqual(SF.locationMatches('kc-lenexa', 'Lenexa - Refine KC'), true);
 }
 
+function testSessionDropdownBounds() {
+  assert.strictEqual(SF.packSizeFromName('20 Private Group Lessons (2 players)'), 20);
+  assert.strictEqual(SF.packSizeFromName('10 Pack 30 minute Sessions for 1on1'), 10);
+  assert.deepStrictEqual(SF.sessionChoices(3), [0, 1, 2, 3]);
+  assert.deepStrictEqual(SF.sessionChoices(0), [0]);
+}
+
 function testAttendanceLabels() {
   assert.strictEqual(SF.attendanceLabel('checked in'), 'Attended');
   assert.strictEqual(SF.attendanceLabel('No-show'), 'No-show');
@@ -53,7 +60,8 @@ const tests = [
   testLastSessionUsesLatestAttended,
   testAgendaGateUsesCoachFlag,
   testScheduleDefaultsToSanDiegoAndListsAccess,
-  testAttendanceLabels
+  testAttendanceLabels,
+  testSessionDropdownBounds
 ];
 tests.forEach(fn => fn());
 console.log('staff-fixes tests passed:', tests.length);

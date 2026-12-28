@@ -83,6 +83,20 @@ function renderSchedule(){ app.innerHTML='<div class="hint">base schedule</div>'
 <script>
 const q=new URLSearchParams(location.search);
 (async function(){
+  if(q.get('screen')==='sessions'){
+    var action=q.get('action')||'add';
+    var max=action==='remove'?18:20;
+    var opts=''; for(var i=0;i<=max;i++) opts+='<option>'+i+'</option>';
+    app.innerHTML='<h1>Sessions Remaining</h1><div class="hint">Benjamin Solouki • San Diego</div>'+
+      '<div class="card" style="margin-top:12px;padding:14px"><div style="font-weight:700">20 Private Group Lessons (2 players)</div>'+
+      '<div class="hint">18 left</div>'+
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="min-height:44px;flex:1;background:#2e7dff;color:#fff;border:0;border-radius:10px">Add Sessions</button>'+
+      '<button class="btn" style="min-height:44px;flex:1;border:1px solid #e7eaf0;border-radius:10px;background:#fff">Remove Sessions</button></div>'+
+      '<div style="margin-top:14px;border-top:1px solid #e7eaf0;padding-top:12px"><div style="font-weight:800;margin-bottom:8px">'+(action==='remove'?'Remove Sessions':'Add Sessions')+'</div>'+
+      '<label style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700">Sessions<select style="min-height:44px;border:1px solid #e7eaf0;border-radius:12px;padding:8px 12px">'+opts+'</select></label>'+
+      '<div class="hint" style="margin-top:8px">'+(action==='remove'?'0 to 18, the sessions currently remaining.':'0 to 20, the original pack size.')+'</div></div></div>';
+    return;
+  }
   if(q.get('screen')==='early'){
     app.innerHTML='<h1>Private lesson</h1><div class="hint">Mary Solouki • Mon, Dec 28 • 10:30 AM • San Diego</div>'+
       '<div class="card" style="margin-top:12px;padding:14px"><div>Status: Booked</div>'+
