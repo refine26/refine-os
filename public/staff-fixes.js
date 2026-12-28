@@ -64,6 +64,18 @@
     if (f === 'kc-op') return /overland/i.test(s);
     return false;
   }
+  function packSizeFromName(name) {
+    var m = String(name || '').match(/(\d+)/);
+    if (!m) return 0;
+    var n = parseInt(m[1], 10);
+    return n >= 1 && n <= 500 ? n : 0;
+  }
+  function sessionChoices(max) {
+    var n = Math.max(0, Number(max) || 0);
+    var out = [];
+    for (var i = 0; i <= n; i++) out.push(i);
+    return out;
+  }
   function staffAccessRegions(coachRow, isOwner) {
     if (isOwner) return ['sd', 'kc'];
     var loc = String((coachRow && coachRow.location) || '');
@@ -84,7 +96,9 @@
     defaultScheduleLocation: defaultScheduleLocation,
     scheduleLocations: scheduleLocations,
     locationMatches: locationMatches,
-    staffAccessRegions: staffAccessRegions
+    staffAccessRegions: staffAccessRegions,
+    packSizeFromName: packSizeFromName,
+    sessionChoices: sessionChoices
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -207,4 +221,101 @@
       if (el) el.innerHTML = 'Last session: <strong>' + esc(lastLabel) + '</strong>';
     }
   };
+
+  async function staffPassesFor(client) {
+    if (!client || typeof sb === 'undefined' || !sb) return [];
+    var em = String(client.email || '').trim().toLowerCase();
+    var q = sb.from('passes').select('*');
+    var r = em ? await q.eq('email', em) : await q.eq('client_id', client.id);
+    return (r && r.data) || [];
+  }
+
+  async function originalSizeFor(pass) {
+    var named = packSizeFromName(pass.purchase_option);
+    var ledgerMax = 0;
+    try {
+      var r = await sb.from('credit_ledger').select('delta,balance_after,reason').eq('pass_id', String(pass.id));
+      (r.data || []).forEach(function (row) {
+        if (row.reason === 'purchase' || row.reason === 'grant') {
+          ledgerMax = Math.max(ledgerMax, Number(row.delta) || 0, Number(row.balance_after) || 0);
+        }
+      });
+    } catch (e) {}
+    return Math.max(named, ledgerMax, Number(pass.credits_remaining) || 0, 1);
+  }
+
+  function choiceHtml(id, max) {
+    return '<select id="' + id + '" class="ssa-select">' + sessionChoices(max).map(function (n) {
+      return '<option value="' + n + '">' + n + '</option>';
+    }).join('') + '</select>';
+  }
+
+  window.openSessionAdjust = async function (passId, action) {
+    var pass = (window.__staffPasses || []).find(function (p) { return String(p.id) === String(passId); });
+    if (!pass) return;
+    var remaining = Number(pass.credits_remaining) || 0;
+    var original = await originalSizeFor(pass);
+    var max = action === 'add' ? Math.max(0, original - remaining) : remaining;
+    var title = action === 'add' ? 'Add Sessions' : 'Remove Sessions';
+    var html = '<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:420px">' +
+      '<div class="modal-h"><div><h3>' + title + '</h3><div class="hint">' + esc(pass.purchase_option || 'Pass') + ' • ' + remaining + ' remaining</div></div><button class="x" onclick="closeModal()">×</button></div>' +
+      '<div class="modal-b">' +
+        '<label class="ssa-label">Sessions<select id="ssaAmount" class="ssa-select">' + sessionChoices(max).map(function (n) { return '<option value="' + n + '">' + n + '</option>'; }).join('') + '</select></label>' +
+        '<label class="ssa-label">Note (optional)<input id="ssaNote" class="ssa-input" type="text" maxlength="180" placeholder="Why this change?"></label>' +
+        '<div class="hint">' + (action === 'add' ? 'You can add up to ' + max + '. Remaining cannot go above the pack size of ' + original + '.' : 'Removes up to the ' + remaining + ' sessions currently remaining.') + '</div>' +
+      '</div>' +
+      '<div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="confirmSessionAdjust(\'' + jsa(passId) + '\',\'' + action + '\')">Confirm</button></div>' +
+    '</div></div>';
+    closeModal();
+    document.body.insertAdjacentHTML('beforeend', html);
+  };
+
+  window.confirmSessionAdjust = async function (passId, action) {
+    var amount = parseInt((document.getElementById('ssaAmount') || {}).value, 10);
+    var note = ((document.getElementById('ssaNote') || {}).value || '').trim();
+    if (!isFinite(amount) || amount < 0) { alert('Pick a number of sessions.'); return; }
+    var verb = action === 'add' ? 'Add' : 'Remove';
+    if (!confirm(verb + ' ' + amount + ' session' + (amount === 1 ? '' : 's') + '?')) return;
+    var r = await sb.rpc('staff_adjust_pass_sessions', { p_pass_id: passId, p_action: action, p_amount: amount, p_note: note || null });
+    if (r.error) { alert(r.error.message || 'Could not update sessions.'); return; }
+    var d = r.data || {};
+    if (d.ok === false) { alert(d.message || 'Could not update sessions.'); return; }
+    closeModal();
+    try { showToast('✅', 'Sessions updated', d.message || ''); } catch (e) {}
+    if (window.__staffCreditClient && typeof renderStaffSessionControls === 'function') renderStaffSessionControls(window.__staffCreditClient);
+  };
+
+  window.renderStaffSessionControls = async function (client) {
+    window.__staffCreditClient = client;
+    var el = document.getElementById('creditsCard');
+    if (!el) return;
+    var head = el.querySelector('.card-h');
+    if (head) head.textContent = 'Sessions Remaining';
+    var body = el.querySelector('.card-b');
+    var passes = await staffPassesFor(client);
+    window.__staffPasses = passes;
+    if (!passes.length) { body.innerHTML = '<div class="hint">No passes on file for this client.</div>'; return; }
+    var tot = passes.filter(function (p) { return !p.weekly; }).reduce(function (a, p) { return a + (Number(p.credits_remaining) || 0); }, 0);
+    var html = '<div style="margin-bottom:10px"><span class="pill" style="background:var(--blue);color:#fff">' + tot + ' session' + (tot === 1 ? '' : 's') + ' remaining</span></div>';
+    for (var i = 0; i < passes.length; i++) {
+      var p = passes[i];
+      var left = Number(p.credits_remaining) || 0;
+      html += '<div class="ssa-pass"><div class="info-row"><span class="k" style="width:auto;flex:1">' + esc(p.purchase_option || 'Pass') + (p.weekly ? ' <span class="muted">(weekly)</span>' : '') + '</span>' +
+        '<span class="v" style="font-weight:700">' + left + (p.weekly ? ' / wk' : '') + ' left</span></div>' +
+        '<div class="muted" style="font-size:11px;margin:-2px 0 8px">' + esc(p.type || '') + (p.expiration ? ' • ' + esc(p.expiration) : '') + '</div>';
+      if (!p.weekly) {
+        html += '<div class="ssa-acts"><button type="button" class="btn btn-primary" onclick="openSessionAdjust(\'' + jsa(p.id) + '\',\'add\')">Add Sessions</button>' +
+          '<button type="button" class="btn" onclick="openSessionAdjust(\'' + jsa(p.id) + '\',\'remove\')">Remove Sessions</button></div>';
+      }
+      html += '</div>';
+    }
+    body.innerHTML = html;
+  };
+
+  if (typeof document !== 'undefined' && !document.getElementById('ssaStyles')) {
+    var css = document.createElement('style');
+    css.id = 'ssaStyles';
+    css.textContent = '.ssa-pass{padding:10px 0;border-bottom:1px solid var(--line,#e7eaf0)}.ssa-acts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px}.ssa-acts .btn{min-height:44px;flex:1 1 140px;justify-content:center}.ssa-label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:var(--ink-2,#5b6472);margin-bottom:10px}.ssa-select,.ssa-input{min-height:44px;border:1px solid var(--line,#e7eaf0);border-radius:12px;padding:8px 12px;font:inherit;background:#fff;color:var(--ink,#101522)}';
+    document.head.appendChild(css);
+  }
 })(typeof window !== 'undefined' ? window : global);

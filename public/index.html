@@ -7834,7 +7834,8 @@ async function renderTClientProfile(){
      <div class="card" style="margin-top:16px" id="txCardS"><div class="card-h">Transactions</div><div class="card-b"><div class="hint">Loading…</div></div></div>
      <div class="card" style="margin-top:16px" id="formsCardS"><div class="card-h">Forms &amp; Health</div><div class="card-b"><div class="hint">Loading…</div></div></div>
    </div></div>`;
-  renderCreditsCard(c);renderStaffProfileExtras(c);renderClientNotes(c.id);
+  if(typeof renderStaffSessionControls==='function')renderStaffSessionControls(c);else renderCreditsCard(c);
+  renderStaffProfileExtras(c);renderClientNotes(c.id);
   if(typeof renderClientAttendance==='function')renderClientAttendance(c);
   fillAvatars(app);
   if(c.email)loadActivationLast(c.email,'actProfStatus');
