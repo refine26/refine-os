@@ -294,11 +294,13 @@ KR.ciLoad=async function(date){var evs=staffEventsForDate(date).filter(function(
   var cfg=await KR.waiverCfg();var wm={};try{wm=await KR.waiverMap(people,cfg.require_waiver?cfg.waiver_version:null);}catch(e){}
   KR._ci={date:date,evs:evs,bks:bks,aps:aps,wm:wm,cfg:cfg};};
 KR.stPill=function(s){if(KR.isAtt(s))return '<span class="pill member">Checked in ✓</span>';if(KR.isNoShow(s))return '<span class="pill inactive">No-show</span>';if(/late/i.test(s||''))return '<span class="pill prospect">Late cancel</span>';if(KR.isCancel(s))return '<span class="pill inactive">Cancelled</span>';return '<span class="pill">Booked</span>';};
+function Cdate(){return (KR._ci&&KR._ci.date)||KR.today();}
 KR.ciRow=function(kind,r,loc){var s=r.status||'Booked';var booked=!KR.isAtt(s)&&!KR.isNoShow(s)&&!KR.isCancel(s);var w=KR._ci.wm[String(r.client_id)];var cfg=KR._ci.cfg;
   var wb=cfg.require_waiver?(w?'<span class="fd-badge fd-ok">✓ Waiver '+esc(cfg.waiver_version)+'</span>':'<span class="fd-badge fd-bad">Waiver needed</span>'):'';
   var A=function(act,l,p){return '<button class="btn btn-sm'+(p?' btn-primary':'')+'" onclick="KR.ciAct(\''+kind+'\',\''+r.id+'\',\''+act+'\')">'+l+'</button>';};
   return '<div class="kr-ci-row" data-name="'+esc(String(r.client_name||'').toLowerCase())+'"><div class="kr-ci-nm">'+esc(r.client_name||'')+' '+wb+'</div><div class="kr-ci-st">'+KR.stPill(s)+'</div><div class="kr-acts">'+
-    (booked?A('in','Check in',1)+A('noshow','No-show')+A('late','Late cancel'):A('undo','Undo'))+'</div></div>';};
+    (booked?A('in','Check in',1)+A('noshow','No-show')+A('late','Late cancel')+(String(Cdate())<=KR.today()?'<button class="btn btn-sm" style="min-height:36px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel(\''+(kind==='a'?'private':'class')+'\',\''+r.id+'\')">Early Cancel</button>':''):A('undo','Undo'))+'</div></div>';};
+KR.CdateSafe=function(){return (KR._ci&&KR._ci.date)||KR.today();};
 KR.ciDraw=function(){var C=KR._ci;var el=document.getElementById('krCiBody');if(!C||!el)return;var q=String(state.krCiQ||'').trim().toLowerCase();
   var match=function(r){return !q||String(r.client_name||'').toLowerCase().indexOf(q)>=0;};var isToday=C.date===KR.today();var html='';
   C.evs.forEach(function(e){var ros=C.bks.filter(function(b){return String(b.class_id)===String(e.id)&&!/^cancel/i.test(b.status||'');});var shown=ros.filter(match);if(q&&!shown.length)return;

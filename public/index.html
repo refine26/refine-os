@@ -1787,6 +1787,7 @@ async function renderBookArea(ev,date){
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='Attended'?'background:var(--blue);color:#fff':''}" onclick="markAttendance('${b.id}','Attended','${ev.id}','${date}')">✓ In</button>
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='No-show'?'background:var(--red);color:#fff':''}" onclick="markAttendance('${b.id}','No-show','${ev.id}','${date}')">No-show</button>
           <button class="btn" style="padding:2px 8px;font-size:12px" onclick="coachFeedbackModal('${b.id}','${b.client_id}','${jsa(b.client_name)}','${jsa(ev.name)}','${date}','${jsa(ev.coach||'')}')">Feedback</button>
+          ${(!/cancel/i.test(st)&&String(date)<=toISO(new Date()))?`<button class="btn" style="padding:2px 8px;font-size:12px;min-height:36px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel('class','${b.id}','${ev.id}','${date}')">Early Cancel</button>`:''}
           <button class="btn" style="padding:2px 8px;font-size:12px;color:var(--red)" onclick="cancelBooking('${b.id}','${b.pass_id||''}','${ev.id}','${date}')">Cancel</button></span></div>`;}).join(""):'<div class="hint">No one booked yet.</div>'}</div>
     <div class="field" style="margin-top:12px"><label>Add a client</label>
       <input type="text" id="dbSearch" placeholder="Search name or email…" oninput="dbSearchClients('${ev.id}','${date}')" autocomplete="off"></div>
@@ -2311,7 +2312,8 @@ async function apptDetail(id){
       <div class="info-row"><span class="k">Status</span><span class="v">${esc(a.status||'Booked')}</span></div>
     </div>
     <div class="modal-f">
-      <button class="btn" style="margin-right:auto;color:var(--red)" onclick="staffCancelAppointment('${a.id}')">Cancel</button>
+      ${(String(a.date)<=toISO(new Date())&&!/cancel/i.test(a.status||''))?`<button class="btn" style="margin-right:auto;min-height:44px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel('private','${a.id}')">Early Cancel</button>`:`<span style="margin-right:auto"></span>`}
+      <button class="btn" style="color:var(--red)" onclick="staffCancelAppointment('${a.id}')">Cancel</button>
       <button class="btn ${a.status==='Attended'?'btn-primary':''}" onclick="apptStatus('${a.id}','Attended')">✓ Attended</button>
       <button class="btn" onclick="apptStatus('${a.id}','No-show')">No-show</button>
       <button class="btn" onclick="coachFeedbackModal('${a.id}','${a.client_id}','${jsa(a.client_name)}','${(a.lesson_type==='private_gk'?'Goalkeeper':'Private')+' Lesson'}','${a.date}','${jsa(a.coach||'')}')">Feedback</button>

@@ -92,6 +92,21 @@
 
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
+  window.staffEarlyCancel = async function (kind, id, evid, date) {
+    if (!confirm('Client let us know early — return the credit?')) return;
+    var fn = kind === 'private' ? 'staff_early_cancel_appointment' : 'staff_early_cancel_booking';
+    var args = kind === 'private' ? { p_appt_id: id } : { p_booking_id: String(id) };
+    var r = await sb.rpc(fn, args);
+    if (r.error) { alert('Could not early-cancel: ' + (r.error.message || 'Please try again.')); return; }
+    var d = r.data || {};
+    if (d.ok === false) { alert(d.message || 'Could not early-cancel.'); return; }
+    try { showToast('✅', d.refunded ? 'Credit returned' : 'Early cancel', d.message || ''); } catch (e) {}
+    try { closeModal(); } catch (e) {}
+    if (kind === 'class' && evid && typeof renderBookArea === 'function') renderBookArea(findEvent(evid, date), date);
+    else if (typeof renderSchedule === 'function' && state.mod === 'schedule') renderSchedule();
+    else if (typeof renderKiosk === 'function' && state.mod === 'kiosk') renderKiosk();
+  };
+
   window.staffCancelAppointment = async function (id) {
     if (!confirm('Cancel this private lesson and return the credit?')) return;
     var usedRpc = false;

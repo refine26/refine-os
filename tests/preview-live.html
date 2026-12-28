@@ -83,6 +83,15 @@ function renderSchedule(){ app.innerHTML='<div class="hint">base schedule</div>'
 <script>
 const q=new URLSearchParams(location.search);
 (async function(){
+  if(q.get('screen')==='early'){
+    app.innerHTML='<h1>Private lesson</h1><div class="hint">Mary Solouki • Mon, Dec 28 • 10:30 AM • San Diego</div>'+
+      '<div class="card" style="margin-top:12px;padding:14px"><div>Status: Booked</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
+      '<button class="btn" style="min-height:44px;background:#fff7e6;border:1px solid #f0c36a;color:#8a5a00;border-radius:10px;padding:8px 12px">Early Cancel</button>'+
+      '<button class="btn" style="min-height:44px;color:#e2483d;border:1px solid #e7eaf0;border-radius:10px;padding:8px 12px;background:#fff">Cancel</button>'+
+      '</div><div class="hint" style="margin-top:10px">Confirm: Client let us know early — return the credit?</div></div>';
+    return;
+  }
   if((q.get('screen')||'schedule')==='attendance'){
     state.mod='clients';
     app.innerHTML='<h1>Benjamin Solouki</h1><div class="card" id="attCardS"><div class="card-h">Attendance</div><div class="card-b"></div></div>';
