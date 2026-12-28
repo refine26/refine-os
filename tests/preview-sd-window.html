@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>San Diego 24-hour booking window</title>
+<style>
+:root{--blue:#2e7dff;--blue-d:#1e63e6;--ink:#101522;--ink-2:#5b6472;--ink-3:#8b94a3;--line:#e7eaf0;--bg:#f6f8fb;--card:#fff;--radius:12px}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+button{font-family:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;font-size:13px;min-height:44px;text-decoration:none}
+.btn-primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.modal-bg{position:fixed;inset:0;background:rgba(16,21,34,.5);display:flex;align-items:flex-end;justify-content:center;padding:12px 8px max(12px, env(safe-area-inset-bottom));z-index:100}
+.modal{background:#fff;border-radius:16px;width:100%;max-width:420px;box-shadow:0 8px 24px rgba(16,21,34,.18)}
+.modal-h,.modal-b,.modal-f{padding:14px 16px}
+.modal-h{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line)}
+.modal-h h3{margin:0;font-size:17px}
+.modal-f{border-top:1px solid var(--line);display:flex;justify-content:flex-end}
+.hint{color:var(--ink-2);font-size:13px}
+.x{border:0;background:transparent;font-size:22px;line-height:1;color:var(--ink-2)}
+.card{margin:16px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+.info-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.k{color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+function closeModal(){var m=document.getElementById('modalBg');if(m)m.remove();}
+</script>
+<script src="../public/sd-booking-window.js"></script>
+<script>
+const screen = new URLSearchParams(location.search).get('screen') || 'private';
+const stage = document.getElementById('stage');
+if (screen === 'group-open') {
+  stage.innerHTML = '<div class="modal-bg" style="align-items:flex-start;padding-top:48px"><div class="modal">' +
+    '<div class="modal-h"><div><h3>U8 - U12 Technical Class</h3><div class="hint">Monday, December 28</div></div><button class="x" type="button">×</button></div>' +
+    '<div class="modal-b">' +
+    '<div class="info-row"><span class="k">Start</span><span>6:15 PM</span></div>' +
+    '<div class="info-row"><span class="k">Location</span><span>San Diego - Refine SD</span></div>' +
+    '<div class="info-row"><span class="k">Already booked</span><span>3 players</span></div>' +
+    '<div class="info-row"><span class="k">Pays with</span><span>Class pack · 4 left</span></div>' +
+    '<p class="hint" style="margin:12px 0 0">A coach is already scheduled, so this class can still be booked inside 24 hours.</p>' +
+    '</div><div class="modal-f" style="gap:8px"><button class="btn" type="button">Not now</button><button class="btn btn-primary" type="button">Book Mateo</button></div></div></div>';
+} else if (screen === 'group-empty') {
+  stage.innerHTML = '<div class="card"><div style="font-weight:800;font-size:17px">Ball Mastery</div><div class="hint">San Diego · today · 5:00 PM · 0 booked</div></div>';
+  sd24Show();
+} else {
+  stage.innerHTML = '<div class="card"><div style="font-weight:800;font-size:17px">Private Lesson</div><div class="hint">San Diego · today · 4:30 PM with Kaden</div></div>';
+  sd24Show();
+}
+</script>
+</body>
+</html>
