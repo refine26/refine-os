@@ -255,14 +255,14 @@
     if (!pass) return;
     var remaining = Number(pass.credits_remaining) || 0;
     var original = await originalSizeFor(pass);
-    var max = action === 'add' ? original : remaining;
+    var max = action === 'add' ? Math.max(0, original - remaining) : remaining;
     var title = action === 'add' ? 'Add Sessions' : 'Remove Sessions';
     var html = '<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:420px">' +
       '<div class="modal-h"><div><h3>' + title + '</h3><div class="hint">' + esc(pass.purchase_option || 'Pass') + ' • ' + remaining + ' remaining</div></div><button class="x" onclick="closeModal()">×</button></div>' +
       '<div class="modal-b">' +
         '<label class="ssa-label">Sessions<select id="ssaAmount" class="ssa-select">' + sessionChoices(max).map(function (n) { return '<option value="' + n + '">' + n + '</option>'; }).join('') + '</select></label>' +
         '<label class="ssa-label">Note (optional)<input id="ssaNote" class="ssa-input" type="text" maxlength="180" placeholder="Why this change?"></label>' +
-        '<div class="hint">' + (action === 'add' ? 'Adds up to the pack size of ' + original + '. Remaining cannot go above that.' : 'Removes up to the ' + remaining + ' sessions currently remaining.') + '</div>' +
+        '<div class="hint">' + (action === 'add' ? 'You can add up to ' + max + '. Remaining cannot go above the pack size of ' + original + '.' : 'Removes up to the ' + remaining + ' sessions currently remaining.') + '</div>' +
       '</div>' +
       '<div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="confirmSessionAdjust(\'' + jsa(passId) + '\',\'' + action + '\')">Confirm</button></div>' +
     '</div></div>';

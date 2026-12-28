@@ -45,6 +45,7 @@ function testSessionDropdownBounds() {
   assert.strictEqual(SF.packSizeFromName('10 Pack 30 minute Sessions for 1on1'), 10);
   assert.deepStrictEqual(SF.sessionChoices(3), [0, 1, 2, 3]);
   assert.deepStrictEqual(SF.sessionChoices(0), [0]);
+  assert.deepStrictEqual(SF.sessionChoices(Math.max(0, 20 - 18)), [0, 1, 2]);
 }
 
 function testAttendanceLabels() {

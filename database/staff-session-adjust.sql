@@ -76,9 +76,10 @@ begin
   v_original := public.staff_pass_original_size(p);
 
   if v_action = 'add' then
-    if p_amount > v_original then
+    if p_amount > greatest(v_original - v_remaining, 0) then
       return jsonb_build_object('ok', false, 'code', 'above_pack', 'message',
-        'You can add at most ' || v_original || ' sessions on this pack.', 'original_size', v_original);
+        'You can add at most ' || greatest(v_original - v_remaining, 0) || ' sessions on this pack.',
+        'original_size', v_original, 'credits_left', v_remaining);
     end if;
     v_next := v_remaining + p_amount;
     if v_next > v_original then
