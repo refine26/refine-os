@@ -1,0 +1,29 @@
+Rollback point recorded before merging PR #5.
+
+Recorded: 2026-12-28 (before merge)
+
+Git production main:
+  032fecbce12b51c3ae3fe136919ddb2fb25e840e
+  032fecb Render broadcast schedule sections as one dark sports-brand card (#3)
+
+Netlify site for the staff app:
+  booking.refinesoccer.com
+  site id: 1c407fab-4f70-46fe-a070-65ed07207a08
+  published production deploy id: 6b270727ea5a10ff4736568d
+  deploy commit: 032fecbce12b51c3ae3fe136919ddb2fb25e840e
+  permalink: https://6b270727ea5a10ff4736568d--refinesoccer.netlify.app
+
+refinesoccer.com is a different Netlify site (cheery-phoenix-1739cc),
+published deploy id 6aff5af342250456213323b3. Merging PR #5 does not
+change that site.
+
+Rollback steps if Kaden wants the previous production app back:
+1. Revert the merge commit on main (git revert -m 1 <merge-sha>) and push,
+   OR in Netlify open site refinesoccer → Deploys → deploy
+   6b270727ea5a10ff4736568d → Publish deploy.
+2. Run database/cancel-credit-refund.down.sql to drop the new functions,
+   index, and agenda_schedule column. That file does not delete client
+   rows, credits, or ledger rows.
+3. The one manual credit added for Benjamin Solouki is a data change.
+   Undo only if Kaden asks: subtract that 1 credit and add a ledger row
+   noting the reversal. Do not run a broad restore.

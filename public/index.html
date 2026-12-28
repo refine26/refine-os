@@ -1787,6 +1787,7 @@ async function renderBookArea(ev,date){
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='Attended'?'background:var(--blue);color:#fff':''}" onclick="markAttendance('${b.id}','Attended','${ev.id}','${date}')">✓ In</button>
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='No-show'?'background:var(--red);color:#fff':''}" onclick="markAttendance('${b.id}','No-show','${ev.id}','${date}')">No-show</button>
           <button class="btn" style="padding:2px 8px;font-size:12px" onclick="coachFeedbackModal('${b.id}','${b.client_id}','${jsa(b.client_name)}','${jsa(ev.name)}','${date}','${jsa(ev.coach||'')}')">Feedback</button>
+          ${(!/cancel/i.test(st)&&String(date)<=toISO(new Date()))?`<button class="btn" style="padding:2px 8px;font-size:12px;min-height:36px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel('class','${b.id}','${ev.id}','${date}')">Early Cancel</button>`:''}
           <button class="btn" style="padding:2px 8px;font-size:12px;color:var(--red)" onclick="cancelBooking('${b.id}','${b.pass_id||''}','${ev.id}','${date}')">Cancel</button></span></div>`;}).join(""):'<div class="hint">No one booked yet.</div>'}</div>
     <div class="field" style="margin-top:12px"><label>Add a client</label>
       <input type="text" id="dbSearch" placeholder="Search name or email…" oninput="dbSearchClients('${ev.id}','${date}')" autocomplete="off"></div>
@@ -2311,7 +2312,8 @@ async function apptDetail(id){
       <div class="info-row"><span class="k">Status</span><span class="v">${esc(a.status||'Booked')}</span></div>
     </div>
     <div class="modal-f">
-      <button class="btn" style="margin-right:auto;color:var(--red)" onclick="cancelApptStaff('${a.id}','${a.pass_id||''}')">Cancel</button>
+      ${(String(a.date)<=toISO(new Date())&&!/cancel/i.test(a.status||''))?`<button class="btn" style="margin-right:auto;min-height:44px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel('private','${a.id}')">Early Cancel</button>`:`<span style="margin-right:auto"></span>`}
+      <button class="btn" style="color:var(--red)" onclick="staffCancelAppointment('${a.id}')">Cancel</button>
       <button class="btn ${a.status==='Attended'?'btn-primary':''}" onclick="apptStatus('${a.id}','Attended')">✓ Attended</button>
       <button class="btn" onclick="apptStatus('${a.id}','No-show')">No-show</button>
       <button class="btn" onclick="coachFeedbackModal('${a.id}','${a.client_id}','${jsa(a.client_name)}','${(a.lesson_type==='private_gk'?'Goalkeeper':'Private')+' Lesson'}','${a.date}','${jsa(a.coach||'')}')">Feedback</button>
@@ -2358,7 +2360,7 @@ async function saveStaffPrivate(){
   closeModal();renderSchedule();
 }
 async function apptStatus(id,status){await sb.from('appointments').update({status,checked_in_at:status==='Attended'?new Date().toISOString():null}).eq('id',id);closeModal();renderSchedule();}
-async function cancelApptStaff(id,passId){if(!confirm('Cancel this private lesson?'))return;await sb.from('appointments').update({status:'Cancelled'}).eq('id',id);if(passId){const {data:p}=await sb.from('passes').select('credits_remaining,weekly').eq('id',passId).maybeSingle();if(p&&!p.weekly)await sb.from('passes').update({credits_remaining:(p.credits_remaining||0)+1}).eq('id',passId);}closeModal();renderSchedule();}
+async function cancelApptStaff(id,passId){if(typeof staffCancelAppointment==='function')return staffCancelAppointment(id);if(!confirm('Cancel this private lesson and return the credit?'))return;const got=await sb.from('appointments').select('id,status,pass_id').eq('id',id).maybeSingle();if(!got.data||/cancel/i.test(got.data.status||'')){alert('This lesson is already cancelled.');return;}await sb.from('appointments').update({status:'Cancelled'}).eq('id',id);const pid=passId||got.data.pass_id;if(pid){const {data:p}=await sb.from('passes').select('credits_remaining,weekly').eq('id',pid).maybeSingle();if(p&&!p.weekly)await sb.from('passes').update({credits_remaining:(p.credits_remaining||0)+1}).eq('id',pid);}closeModal();renderSchedule();}
 function schedToday(){state.schedAnchor=toISO(new Date());renderSchedule();}
 function schedMove(dir){
   if(state.schedView==='month'){const d=parseISO(state.schedAnchor);state.schedAnchor=toISO(new Date(d.getFullYear(),d.getMonth()+dir,1));renderSchedule();return;}
@@ -7833,6 +7835,7 @@ async function renderTClientProfile(){
      <div class="card" style="margin-top:16px" id="formsCardS"><div class="card-h">Forms &amp; Health</div><div class="card-b"><div class="hint">Loading…</div></div></div>
    </div></div>`;
   renderCreditsCard(c);renderStaffProfileExtras(c);renderClientNotes(c.id);
+  if(typeof renderClientAttendance==='function')renderClientAttendance(c);
   fillAvatars(app);
   if(c.email)loadActivationLast(c.email,'actProfStatus');
 }
@@ -7974,7 +7977,7 @@ const SB_URL="https://gmuafxuyxipxmxnzehfx.supabase.co";
 const SB_KEY="sb_publishable_l84zXcxyOxMK8P4bQ9FKpA_crtfqHKP";
 const SB_ROW="refine-shared";
 var PASSES_READY=null,PASSES_PROBED=false;  // ROCP-14: credits wait for the passes probe (no 0 flash)
-var sb=null,cloudOn=false,cloudTimer=null,lastPushAt=0,applying=false,TABLE_MODE=false,TABLE_MODE_ERR="",TCLASSES=[],SCHED_TABLE=false,PASSES_TABLE=false,STORE_PRODUCTS=[],PRODUCTS_TABLE=false,CLIENT_LOGIN=false,WL_LIVE={},AUTH_EMAIL='',AUTH_NAME='';
+var sb=null,cloudOn=false,cloudTimer=null,lastPushAt=0,applying=false,TABLE_MODE=false,TABLE_MODE_ERR="",TCLASSES=[],SCHED_TABLE=false,PASSES_TABLE=false,STORE_PRODUCTS=[],PRODUCTS_TABLE=false,CLIENT_LOGIN=false,WL_LIVE={},AUTH_EMAIL='',AUTH_NAME='',AUTH_COACH=null,AUTH_OWNER=false;
 // Client-only build flag. The staff app leaves this false; the client app sets window.__CLIENT_ONLY=true
 // in a tiny inline script before this one, which hides all staff/coach surfaces and locks to the client portal.
 var CLIENT_ONLY=(typeof window!=='undefined'&&window.__CLIENT_ONLY===true);
@@ -8416,6 +8419,8 @@ async function afterAuth(){
       sb.from('app_staff').select('email').ilike('email',likeEm).maybeSingle().then(r=>!!(r&&r.data),()=>false)
     ]);
     AUTH_NAME=(coachRow&&coachRow.name)||(clientRow&&tName(clientRow))||'';
+    AUTH_COACH=coachRow||null;
+    AUTH_OWNER=!!isOwner;
     const lockTo=(v)=>{state.view=v;const vt=document.getElementById('viewToggle');if(vt)vt.style.display='none';
       const mn=document.getElementById('modnav');if(mn)mn.style.display='none';const sb2=document.getElementById('searchBox');if(sb2)sb2.style.display='none';const ab=document.getElementById('addClientBtn');if(ab)ab.style.display='none';const sl=document.getElementById('staffLocToggle');if(sl)sl.style.display='none';
       if(typeof syncStaffChrome==='function')syncStaffChrome();if(typeof setTopbarAvatar==='function')setTopbarAvatar();};
@@ -9987,7 +9992,8 @@ async function promoteFromWaitlist(classId, date) { if (await rbInit()) return; 
 async function cancelBooking(bid, passId, evid, date) {
   if (!(await rbInit())) return cancelBookingLegacy(bid, passId, evid, date);
   if (!confirm('Cancel this booking and refund the credit?')) return;
-  const r = await rbRpc('cancel_booking', { p_booking_id: String(bid), p_waive_late: true });
+  const staffCancel = await sb.rpc('staff_cancel_booking', { p_booking_id: String(bid) });
+  const r = (!staffCancel.error) ? staffCancel.data : await rbRpc('cancel_booking', { p_booking_id: String(bid), p_waive_late: true });
   if (!(r && r.ok)) alert('Could not cancel: ' + ((r && r.message) || ''));
   rbBust(); const ev = findEvent(evid, date); renderBookArea(ev, date);
 }
@@ -10033,7 +10039,9 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 <input type="file" id="avatarFile" accept="image/*" hidden autocomplete="off">
 <script src="coach-app.js"></script><!-- Refine coach mobile (phase 1): must load after the main script -->
 <script src="broadcast-email.js?v=kr1630-5"></script>
+<script src="staff-fixes.js"></script>
 <script src="staff-ops.js?v=kr1630-4"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="owner-schedule.js"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>
