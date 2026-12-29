@@ -40,6 +40,39 @@ function testScheduleDefaultsToSanDiegoAndListsAccess() {
   assert.strictEqual(SF.locationMatches('kc-lenexa', 'Lenexa - Refine KC'), true);
 }
 
+function testAvailabilityGridAlignment() {
+  const windows = [{
+    coach: 'Kaden Lewis',
+    day_of_week: 2,
+    start_time: '06:00',
+    end_time: '10:00',
+    location: 'San Diego - Refine SD',
+    lesson_type: 'private',
+    slot_min: 60
+  }];
+  const base = { coach: 'Kaden Lewis', date: '2026-12-29', type: 'private', location: 'San Diego - Refine SD' };
+  const onGrid = SF.availabilityCheck(windows, Object.assign({ start: '06:00', end: '07:00' }, base));
+  assert.strictEqual(onGrid.ok, true);
+  assert.strictEqual(onGrid.needsOverride, false);
+  const offGrid = SF.availabilityCheck(windows, Object.assign({ start: '06:15', end: '07:15' }, base));
+  assert.strictEqual(offGrid.ok, false);
+  assert.strictEqual(offGrid.needsOverride, true);
+  assert.strictEqual(offGrid.inside, true);
+  const missing = SF.availabilityCheck([], Object.assign({ start: '06:00', end: '07:00' }, base));
+  assert.strictEqual(missing.needsOverride, true);
+  assert.strictEqual(missing.matched, 0);
+}
+
+function testOverlapIgnoresCancelledLessons() {
+  const hits = SF.appointmentOverlaps([
+    { coach: 'Kaden Lewis', date: '2026-12-29', start_time: '06:00', end_time: '07:00', status: 'Cancelled' },
+    { coach: 'Kaden Lewis', date: '2026-12-29', start_time: '06:30', end_time: '07:30', status: 'Booked', client_name: 'Alex' },
+    { coach: 'Other Coach', date: '2026-12-29', start_time: '06:30', end_time: '07:30', status: 'Booked' }
+  ], { coach: 'Kaden Lewis', date: '2026-12-29', start: '06:15', end: '07:15' });
+  assert.strictEqual(hits.length, 1);
+  assert.strictEqual(hits[0].client_name, 'Alex');
+}
+
 function testSessionDropdownBounds() {
   assert.strictEqual(SF.packSizeFromName('20 Private Group Lessons (2 players)'), 20);
   assert.strictEqual(SF.packSizeFromName('10 Pack 30 minute Sessions for 1on1'), 10);
@@ -62,6 +95,8 @@ const tests = [
   testAgendaGateUsesCoachFlag,
   testScheduleDefaultsToSanDiegoAndListsAccess,
   testAttendanceLabels,
+  testAvailabilityGridAlignment,
+  testOverlapIgnoresCancelledLessons,
   testSessionDropdownBounds
 ];
 tests.forEach(fn => fn());
