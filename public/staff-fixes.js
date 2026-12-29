@@ -85,6 +85,110 @@
     return ['sd'];
   }
 
+  function parseHm(value) {
+    var t = String(value == null ? '' : value).trim();
+    var m = t.match(/^(\d{1,2}):(\d{2})/);
+    if (m) {
+      var h = parseInt(m[1], 10);
+      var min = parseInt(m[2], 10);
+      if (h >= 0 && h <= 23 && min >= 0 && min <= 59) return h * 60 + min;
+      return null;
+    }
+    if (/^\d{3,4}$/.test(t)) {
+      var n = parseInt(t, 10);
+      var hh = Math.floor(n / 100);
+      var mm = n % 100;
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) return hh * 60 + mm;
+    }
+    if (/^\d{1,2}$/.test(t)) {
+      var hour = parseInt(t, 10);
+      if (hour >= 0 && hour <= 23) return hour * 60;
+    }
+    return null;
+  }
+
+  function minutesToHm(total) {
+    var m = Math.max(0, Number(total) || 0);
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  }
+
+  function addMinutesHm(start, minutes) {
+    var s = parseHm(start);
+    if (s == null) return '';
+    return minutesToHm(s + (Number(minutes) || 0));
+  }
+
+  function dateDow(iso) {
+    var p = String(iso || '').slice(0, 10).split('-').map(Number);
+    if (p.length < 3 || !p[0]) return null;
+    return new Date(p[0], p[1] - 1, p[2]).getDay();
+  }
+
+  function windowMatchesSlot(win, opts) {
+    if (!win || !opts) return false;
+    if (String(win.coach || '') !== String(opts.coach || '')) return false;
+    if (Number(win.day_of_week) !== dateDow(opts.date)) return false;
+    if (String(win.lesson_type || 'private') !== String(opts.type || 'private')) return false;
+    if (String(win.location || '') !== String(opts.location || '')) return false;
+    var d = String(opts.date || '').slice(0, 10);
+    if (win.start_date && d < String(win.start_date).slice(0, 10)) return false;
+    if (win.end_date && d > String(win.end_date).slice(0, 10)) return false;
+    return true;
+  }
+
+  function slotAlignsWindow(win, startMin, endMin) {
+    var slot = Number(win && win.slot_min) || 60;
+    if (slot <= 0) slot = 60;
+    var ws = parseHm(win && win.start_time);
+    var we = parseHm(win && win.end_time);
+    if (ws == null || we == null || startMin == null || endMin == null) return false;
+    return ws <= startMin && endMin <= we && (endMin - startMin) === slot && ((startMin - ws) % slot) === 0;
+  }
+
+  function availabilityCheck(windows, opts) {
+    opts = opts || {};
+    var startMin = parseHm(opts.start);
+    var endMin = parseHm(opts.end);
+    var matched = (windows || []).filter(function (w) { return windowMatchesSlot(w, opts); });
+    var aligned = startMin != null && endMin != null && matched.some(function (w) {
+      return slotAlignsWindow(w, startMin, endMin);
+    });
+    var inside = startMin != null && endMin != null && matched.some(function (w) {
+      var ws = parseHm(w.start_time);
+      var we = parseHm(w.end_time);
+      return ws != null && we != null && ws <= startMin && endMin <= we;
+    });
+    var message = '';
+    if (!opts.coach) message = 'Pick a coach to check availability.';
+    else if (startMin == null || endMin == null || endMin <= startMin) message = 'Enter a start time and an end time after it.';
+    else if (!matched.length) message = 'This coach has no matching availability for that day, lesson type, and location.';
+    else if (!inside) message = 'That time is outside this coach\'s listed availability.';
+    else if (!aligned) message = 'That start time does not line up with this coach\'s availability grid.';
+    return {
+      ok: aligned,
+      needsOverride: !aligned,
+      matched: matched.length,
+      inside: inside,
+      aligned: aligned,
+      message: message
+    };
+  }
+
+  function appointmentOverlaps(appts, opts) {
+    opts = opts || {};
+    var startMin = parseHm(opts.start);
+    var endMin = parseHm(opts.end);
+    return (appts || []).filter(function (a) {
+      if (String(a.coach || '') !== String(opts.coach || '')) return false;
+      if (String(a.date || '').slice(0, 10) !== String(opts.date || '').slice(0, 10)) return false;
+      if (isCancelStatus(a.status) || /cancel/i.test(String(a.status || ''))) return false;
+      var as = parseHm(a.start_time);
+      var ae = a.end_time ? parseHm(a.end_time) : (as != null ? as + 60 : null);
+      if (as == null || ae == null || startMin == null || endMin == null) return false;
+      return as < endMin && ae > startMin;
+    });
+  }
+
   var api = {
     isCancelStatus: isCancelStatus,
     isAttended: isAttended,
@@ -98,7 +202,12 @@
     locationMatches: locationMatches,
     staffAccessRegions: staffAccessRegions,
     packSizeFromName: packSizeFromName,
-    sessionChoices: sessionChoices
+    sessionChoices: sessionChoices,
+    parseHm: parseHm,
+    minutesToHm: minutesToHm,
+    addMinutesHm: addMinutesHm,
+    availabilityCheck: availabilityCheck,
+    appointmentOverlaps: appointmentOverlaps
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -216,7 +216,8 @@
     if (!locs.some(function (l) { return l.id === OS.loc; })) OS.loc = 'sd';
 
     app.innerHTML =
-      '<div class="page-head"><div><h1>Schedule</h1><div class="hint">Your agenda • San Diego opens first</div></div></div>' +
+      '<div class="page-head"><div><h1>Schedule</h1><div class="hint">Your agenda • San Diego opens first</div></div>' +
+        '<button class="btn" onclick="staffBookPrivate({date:\'' + jsa(OS.anchor || isoToday()) + '\'})">＋ Private Lesson</button></div>' +
       '<div class="os-bar">' +
         select('When', OS.view, [{ id: 'day', label: 'Day' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }], "osSet('view', this.value)") +
         select('Show', OS.kind, [{ id: 'all', label: 'All' }, { id: 'class', label: 'Group classes' }, { id: 'private', label: 'Private sessions' }, { id: 'request', label: 'Requests' }], "osSet('kind', this.value)") +

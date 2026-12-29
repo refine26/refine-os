@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff private lesson preview</title>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:#f6f8fb;color:#101522}
+.wrap{max-width:560px;margin:24px auto;background:#fff;border:1px solid #e7eaf0;border-radius:12px;padding:18px}
+.field{margin:0 0 10px}
+label{display:block;font-size:12px;font-weight:700;color:#5b6472;margin-bottom:4px}
+input,select{width:100%;min-height:40px;border:1px solid #e7eaf0;border-radius:10px;padding:8px 10px;font:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{border:1px solid #e7eaf0;background:#fff;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}
+.btn-primary{background:#2e7dff;color:#fff;border-color:#2e7dff}
+.hint{font-size:13px;color:#5b6472}
+#statusBox{margin-top:8px}
+#overrideWrap{display:none;margin-top:8px;gap:8px;align-items:flex-start;background:#fff7e6;border:1px solid #f0c36a;border-radius:10px;padding:10px 12px;color:#8a5a00}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 style="margin:0 0 6px;font-size:20px">Book Private Lesson</h1>
+  <div class="hint">Preview of the staff schedule modal. Coach hours: Tuesday 6:00–10:00 AM, 60-minute slots.</div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="field"><label>Coach</label><select id="coach"><option>Kaden Lewis</option><option>No Hours Coach</option></select></div>
+    <div class="field"><label>Date</label><input id="date" type="date" value="2026-12-29"></div>
+    <div class="field"><label>Start</label><input id="start" value="06:00"></div>
+    <div class="field"><label>End</label><input id="end" value="07:00"></div>
+    <div class="field"><label>Location</label><select id="loc"><option>San Diego - Refine SD</option></select></div>
+    <div class="field"><label>Type</label><select id="type"><option value="private">Private</option></select></div>
+  </div>
+  <div id="statusBox" class="hint"></div>
+  <label id="overrideWrap"><input id="override" type="checkbox" style="width:auto"> Override availability and book anyway.</label>
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button class="btn" id="gridBtn" type="button">Use 6:00 grid time</button>
+    <button class="btn" id="offBtn" type="button">Use 6:15 off-grid time</button>
+    <button class="btn" id="noneBtn" type="button">Coach with no hours</button>
+    <button class="btn btn-primary" id="bookBtn" type="button">Book</button>
+  </div>
+  <div id="resultBox" class="hint" style="margin-top:10px"></div>
+</div>
+<script src="../public/staff-fixes.js"></script>
+<script>
+const windows = [{coach:'Kaden Lewis', day_of_week:2, start_time:'06:00', end_time:'10:00', location:'San Diego - Refine SD', lesson_type:'private', slot_min:60}];
+const booked = [{coach:'Kaden Lewis', date:'2026-12-29', start_time:'08:00', end_time:'09:00', status:'Booked', client_name:'Alex Player'}];
+function refresh(){
+  const resultBox = document.getElementById('resultBox');
+  if(resultBox) resultBox.textContent = '';
+  const opts = {coach:coach.value, date:date.value, start:start.value, end:end.value, type:type.value, location:loc.value};
+  const check = StaffFixes.availabilityCheck(coach.value==='No Hours Coach' ? [] : windows, opts);
+  const hits = StaffFixes.appointmentOverlaps(booked, opts);
+  const statusBox = document.getElementById('statusBox');
+  if(hits.length){
+    statusBox.innerHTML = '<span style="color:#e2483d;font-weight:700">Coach conflict:</span> Kaden Lewis already has Alex Player at 8:00am.';
+    overrideWrap.style.display = 'none';
+    override.checked = false;
+    return;
+  }
+  if(check.ok){
+    statusBox.innerHTML = '<span style="color:#16a34a;font-weight:700">Open on the availability grid.</span>';
+    overrideWrap.style.display = 'none';
+    override.checked = false;
+    return;
+  }
+  statusBox.innerHTML = '<span style="color:#8a5a00;font-weight:700">Availability override needed.</span> ' + check.message;
+  if(overrideWrap.style.display === 'none') override.checked = false;
+  overrideWrap.style.display = 'flex';
+}
+['coach','date','start','end','loc','type'].forEach(id => document.getElementById(id).addEventListener('input', refresh));
+gridBtn.onclick = () => { coach.value='Kaden Lewis'; start.value='06:00'; end.value='07:00'; refresh(); };
+offBtn.onclick = () => { coach.value='Kaden Lewis'; start.value='06:15'; end.value='07:15'; refresh(); };
+noneBtn.onclick = () => { coach.value='No Hours Coach'; start.value='06:00'; end.value='07:00'; refresh(); };
+bookBtn.onclick = () => {
+  refresh();
+  const statusBox = document.getElementById('statusBox');
+  const resultBox = document.getElementById('resultBox');
+  if(statusBox.textContent.includes('Coach conflict')){ resultBox.textContent = 'Blocked: coach already booked.'; return; }
+  if(overrideWrap.style.display !== 'none' && !override.checked){ resultBox.textContent = 'Blocked: check override to book this time.'; return; }
+  resultBox.textContent = override.checked ? 'Would book with staff availability override.' : 'Would book on the listed availability grid.';
+};
+refresh();
+</script>
+</body>
+</html>
