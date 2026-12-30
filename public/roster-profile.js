@@ -35,8 +35,18 @@
   }
 
   function encode(s) {
-    if (typeof jsa === 'function') return jsa(s);
-    return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    var raw = String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return raw.replace(/[&<>"]/g, function (m) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m];
+    });
+  }
+
+  var returnSeq = 0;
+  var returnMap = {};
+  function stashReturn(ret) {
+    var key = 'r' + (++returnSeq);
+    returnMap[key] = ret || null;
+    return key;
   }
 
   function escapeHtml(s) {
@@ -49,14 +59,15 @@
   function label(clientId, name, loc, ret) {
     var text = escapeHtml(name || '');
     if (!canLinkPlayer({ clientId: clientId, loc: loc })) return text;
-    var payload = encode(JSON.stringify(ret || {}));
+    var key = stashReturn(ret || null);
     return '<button type="button" class="rp-name" onclick="event.stopPropagation();RosterProfile.open(\'' +
-      encode(clientId) + '\',\'' + payload + '\')">' + text + '</button>';
+      encode(clientId) + '\',\'' + encode(key) + '\')">' + text + '</button>';
   }
 
   function parseReturn(raw) {
     if (!raw) return null;
     if (typeof raw === 'object') return raw;
+    if (returnMap[raw]) return returnMap[raw];
     try { return JSON.parse(String(raw)); } catch (e) { return null; }
   }
 

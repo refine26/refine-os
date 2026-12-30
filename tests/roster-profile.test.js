@@ -27,6 +27,8 @@ assert.ok(html.includes('rp-name'));
 assert.ok(html.includes("RosterProfile.open('c-lucas'"));
 assert.ok(html.includes('Lucas Vazquez'));
 assert.ok(!html.includes("RosterProfile.open('Lucas"));
+assert.ok(!html.includes('{'));
+assert.ok(!html.includes('"kind"'));
 
 const kc = RP.label('c-kc', 'Alex KC', 'Lenexa - Refine KC', { kind: 'class', id: 'dbc2', date: '2026-12-31' });
 assert.strictEqual(kc, 'Alex KC');

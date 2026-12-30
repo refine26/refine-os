@@ -36,7 +36,7 @@ body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:va
 <div id="app"></div>
 <script>
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function jsa(s){return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
+function jsa(s){return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');}
 var TABLE_MODE=true;
 var CLIENT_LOGIN=false;
 var COACH=null;
