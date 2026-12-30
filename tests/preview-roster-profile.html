@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>San Diego roster profile links</title>
+<style>
+:root{--blue:#2e7dff;--blue-d:#1e63e6;--ink:#101522;--ink-2:#5b6472;--ink-3:#8b94a3;--line:#e7eaf0;--bg:#f6f8fb;--card:#fff;--red:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+#app{padding:16px;max-width:920px;margin:0 auto}
+.page-head h1{margin:0 0 4px;font-size:22px}
+.hint{color:var(--ink-2);font-size:13px}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px;min-height:36px}
+.btn-primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.card-h{padding:12px 14px;border-bottom:1px solid var(--line);font-weight:700}
+.card-b{padding:12px 14px}
+.info-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f3f7;flex-wrap:wrap}
+.info-row .k{flex:1;min-width:140px}
+.pill{font-size:11px;font-weight:800;border-radius:999px;padding:3px 8px;background:#eef2fe;color:#1e63e6}
+.modal-bg{position:fixed;inset:0;background:rgba(16,21,34,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+@media(min-width:720px){.modal-bg{align-items:center}}
+.modal{background:#fff;border-radius:16px;width:min(520px,100%);max-height:90vh;overflow:auto}
+.modal-h,.modal-f{padding:14px 16px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.modal-b{padding:0 16px 16px}
+.modal-h h3{margin:0}
+.x{border:0;background:transparent;font-size:22px}
+.link{color:var(--blue-d);cursor:pointer;font-weight:700}
+.pf-head h1{margin:8px 0}
+.avatar{width:48px;height:48px;border-radius:50%;background:#eaf1ff;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--blue-d)}
+.os-item{width:100%;display:flex;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;margin:0 0 8px;border-left:4px solid #2e7dff}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function jsa(s){return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
+var TABLE_MODE=true;
+var CLIENT_LOGIN=false;
+var COACH=null;
+var state={mod:'schedule',view:'staff',tClientId:null,schedAnchor:'2026-12-31'};
+var SAMPLE={
+  'c-lucas':{id:'c-lucas',name:'Lucas Vazquez',email:'lucas.parent@example.com',phone:'(619) 555-0148',location:'San Diego - Refine SD',team:'U12 Academy',age:'11',type:'Active Pass Holder'},
+  'c-maya':{id:'c-maya',name:'Maya Chen',email:'maya.parent@example.com',phone:'(858) 555-0192',location:'San Diego - Refine SD',team:'U10',age:'9',type:'Active Pass Holder'},
+  'c-noah':{id:'c-noah',name:'Noah Patel',email:'noah.parent@example.com',phone:'(760) 555-0114',location:'San Diego - Refine SD',team:'U12 Academy',age:'12',type:'Drop-in'}
+};
+function closeModal(){var m=document.getElementById('modalBg');if(m)m.remove();}
+function openEventDetail(){
+  closeModal();
+  var players=['c-lucas','c-maya','c-noah'];
+  document.body.insertAdjacentHTML('beforeend','<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="modal-h"><div><h3>Drop-in Technical Session</h3><div class="hint">6:15 PM • Wed, Dec 31 • San Diego</div></div><button class="x" onclick="closeModal()">×</button></div><div class="modal-b"><strong>Roster 3/8</strong>'+
+    players.map(function(id){var p=SAMPLE[id];return '<div class="info-row"><span class="k">'+RosterProfile.label(p.id,p.name,'San Diego - Refine SD',{kind:'class',id:'dbc-tech',date:'2026-12-31'})+'</span><span><button class="btn">✓ In</button> <button class="btn">No-show</button> <button class="btn" style="color:var(--red)">Cancel</button></span></div>';}).join('')+
+    '</div></div></div>');
+}
+function render(){
+  var app=document.getElementById('app');
+  if(state.mod==='clients'&&state.tClientId){
+    var p=SAMPLE[state.tClientId];
+    app.innerHTML='<div style="margin-bottom:14px"><span class="link" onclick="state.tClientId=null;render()">← Clients</span></div>'+
+      '<div class="pf-head"><div class="avatar">'+esc(p.name.split(' ').map(function(x){return x[0];}).join(''))+'</div><h1>'+esc(p.name)+'</h1><div class="hint">'+esc(p.type)+' • '+esc(p.location)+'</div></div>'+
+      '<div class="card"><div class="card-h">Contact</div><div class="card-b">'+
+      '<div class="info-row"><span class="k">Email</span><span>'+esc(p.email)+'</span></div>'+
+      '<div class="info-row"><span class="k">Phone</span><span>'+esc(p.phone)+'</span></div>'+
+      '<div class="info-row"><span class="k">Location</span><span>'+esc(p.location)+'</span></div>'+
+      '<div class="info-row"><span class="k">Team</span><span>'+esc(p.team)+'</span></div>'+
+      '<div class="info-row"><span class="k">Age</span><span>'+esc(p.age)+'</span></div>'+
+      '</div></div>'+
+      '<div class="card"><div class="card-h">Profile Details</div><div class="card-b"><div class="hint">Sample player record for preview. Live profiles also show notes, credits, attendance, and forms.</div></div></div>';
+    RosterProfile.decorateProfileBack();
+    return;
+  }
+  app.innerHTML='<div class="page-head"><h1>Schedule</h1><div class="hint">Sample San Diego staff view • tap a session, then a player name</div></div>'+
+    '<button type="button" class="os-item" onclick="openEventDetail()"><span><b>6:15 PM</b></span><span style="flex:1"><b>Drop-in Technical Session</b><br><small class="hint">San Diego • 3/8 booked</small></span><span class="pill">Group</span></button>'+
+    '<div class="card"><div class="card-h">Kansas City stays unchanged</div><div class="card-b"><div class="info-row"><span class="k">'+RosterProfile.label('c-kc','Alex Rivera','Lenexa - Refine KC',{kind:'class'})+'</span><span class="hint">Plain name, no profile link</span></div></div></div>';
+}
+</script>
+<script src="../public/roster-profile.js"></script>
+<script>
+render();
+if(new URLSearchParams(location.search).get('screen')==='roster') openEventDetail();
+if(new URLSearchParams(location.search).get('screen')==='profile'){state.mod='clients';state.tClientId='c-lucas';window.__rpReturn={kind:'class',id:'dbc-tech',date:'2026-12-31'};render();}
+</script>
+</body>
+</html>
