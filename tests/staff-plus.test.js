@@ -16,7 +16,7 @@ function testStaffPlusUi() {
   assert.ok(plus.includes('Master switch is OFF'));
   assert.ok(plus.includes('Preview who would be emailed today'));
   assert.ok(plus.includes('Send test to me'));
-  assert.ok(page.includes('staff-plus.js?v=kr1630-7'));
+  assert.ok(page.includes('staff-plus.js?v=kr1630-8'));
   assert.ok(page.includes('data-mod="staffdash"'));
   assert.ok(page.includes('data-mod="autocomms"'));
   assert.ok(page.includes('placeholder="NEWYEAR10"'));

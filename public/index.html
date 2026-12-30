@@ -1801,6 +1801,7 @@ async function renderBookArea(ev,date){
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='Attended'?'background:var(--blue);color:#fff':''}" onclick="markAttendance('${b.id}','Attended','${ev.id}','${date}')">✓ In</button>
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='No-show'?'background:var(--red);color:#fff':''}" onclick="markAttendance('${b.id}','No-show','${ev.id}','${date}')">No-show</button>
           <button class="btn" style="padding:2px 8px;font-size:12px" onclick="coachFeedbackModal('${b.id}','${b.client_id}','${jsa(b.client_name)}','${jsa(ev.name)}','${date}','${jsa(ev.coach||'')}')">Feedback</button>
+          ${(!/cancel/i.test(st)&&String(date)<=toISO(new Date()))?`<button class="btn" style="padding:2px 8px;font-size:12px;min-height:36px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel('class','${b.id}','${ev.id}','${date}')">Early Cancel</button>`:''}
           <button class="btn" style="padding:2px 8px;font-size:12px;color:var(--red)" onclick="cancelBooking('${b.id}','${b.pass_id||''}','${ev.id}','${date}')">Cancel</button></span></div>`;}).join(""):'<div class="hint">No one booked yet.</div>'}</div>
     <div class="field" style="margin-top:12px"><label>Add a client</label>
       <input type="text" id="dbSearch" placeholder="Search name or email…" oninput="dbSearchClients('${ev.id}','${date}')" autocomplete="off"></div>
@@ -2008,7 +2009,7 @@ function lrCardHtml(r){
       (r.decided_by?`<div class="hint" style="margin-top:3px">By ${esc(r.decided_by)}${r.decided_at?' · '+esc(lrFmtTs(r.decided_at,r.offer_location||r.location)):''}</div>`:'')+`</div>`;
   }
   const reply=r.reply_note?`<div class="lr-note"><b>Your reply to the family:</b> ${esc(r.reply_note)}</div>`:'';
-  const acts=open?`<div class="lr-acts"><button class="btn btn-primary" onclick="lrOffer('${jsa(r.id)}')">${st==='offered'?'Change offer':'Offer a time'}</button><button class="btn" onclick="lrDecline('${jsa(r.id)}')">Decline</button>${TABLE_MODE&&r.client_id?`<button class="btn" onclick="lrOpenClient('${jsa(r.client_id)}')">View client</button>`:''}</div>`
+  const acts=open?`<div class="lr-acts"><button class="btn btn-primary" onclick="lrApprove('${jsa(r.id)}')">Approve</button><button class="btn" onclick="lrOffer('${jsa(r.id)}')">${st==='offered'?'Change offer':'Offer a time'}</button><button class="btn" onclick="lrDecline('${jsa(r.id)}')">Decline</button>${TABLE_MODE&&r.client_id?`<button class="btn" onclick="lrOpenClient('${jsa(r.client_id)}')">View client</button>`:''}</div>`
     :(TABLE_MODE&&r.client_id?`<div class="lr-acts"><button class="btn btn-sm" onclick="lrOpenClient('${jsa(r.client_id)}')">View client</button></div>`:'');
   return `<div class="lr-card is-${esc(st)}" data-lr="${esc(r.id)}">
     <div class="lr-top"><div><div class="lr-name">${esc(r.player_name||'Unknown player')}${r.age_group?` <span class="lr-sub" style="font-weight:600">${esc(r.age_group)}</span>`:''}</div>
@@ -2068,11 +2069,21 @@ async function lrCoachList(){
   LR.coaches=rows.filter(c=>c&&c.name);return LR.coaches;
 }
 function lrFind(id){return (LR.rows||[]).find(r=>String(r.id)===String(id))||(LR.openRows||[]).find(r=>String(r.id)===String(id));}
+async function lrEnsure(id){
+  let r=lrFind(id);if(r)return r;
+  const res=await lrCall('rb_lr_staff_list',{p_status:'open',p_limit:200});
+  if(res.ok)LR.openRows=lrRowsOf(res.data);
+  return lrFind(id);
+}
+// Approve uses the same offer RPC as the Lesson requests tab. The server marks the offer
+// "approved" when the time sits inside a window the family asked for and the coach matches.
+async function lrApprove(id){return lrOffer(id,'approve');}
 function lrErrBox(msg,code){const e=document.getElementById('lrErr');if(!e)return;e.innerHTML=esc(msg)+(code?`<small>Code: ${esc(code)}</small>`:'');e.style.display=msg?'block':'none';}
 function lrSetBusy(b){document.querySelectorAll('#lrModal .modal-f .btn').forEach(x=>{x.disabled=b;});const p=document.getElementById('lrGo');if(p){if(b){p.dataset.t=p.textContent;p.textContent='Working…';}else if(p.dataset.t)p.textContent=p.dataset.t;}}
 function lrCount(){const t=document.getElementById('lr_note'),c=document.getElementById('lrCnt');if(t&&c)c.textContent=t.value.length+'/500';}
-async function lrOffer(id){
-  const r=lrFind(id);if(!r)return;
+async function lrOffer(id,mode){
+  const r=await lrEnsure(id);if(!r)return;
+  const approving=mode==='approve';
   const coaches=await lrCoachList();
   const wins=Array.isArray(r.windows)?r.windows:[];const w0=wins[0]||{};
   const reoffer=r.status==='offered'&&r.offer_date;
@@ -2084,7 +2095,7 @@ async function lrOffer(id){
   const locs=LOCATIONS.slice();if(loc&&!locs.includes(loc))locs.unshift(loc);
   const coachOpts=`<option value="">Choose a coach…</option>`+coaches.map(c=>`<option value="${esc(c.name)}" ${c.name===coachSel?'selected':''}>${esc(c.name)}${c.location?' ('+esc(c.location)+')':''}</option>`).join('');
   const html=`<div class="modal-bg lr-modal" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" id="lrModal" style="max-width:520px" data-id="${esc(r.id)}">
-    <div class="modal-h"><div><h3>${reoffer?'Change offer':'Offer a time'}</h3><div class="hint">${esc(r.player_name||'Player')} · ${esc(lrTypeLabel(r))}</div></div><button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
+    <div class="modal-h"><div><h3>${approving?'Approve request':(reoffer?'Change offer':'Offer a time')}</h3><div class="hint">${esc(r.player_name||'Player')} · ${esc(lrTypeLabel(r))}</div></div><button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
     <div class="modal-b">
       <div id="lrErr" class="lr-err" role="alert"></div>
       <div class="hint" style="margin-bottom:6px">Family asked for ${r.coach_pref?esc(r.coach_pref):'any coach'} at ${esc(r.location||'—')}. Tap a window to use it:</div>
@@ -2102,7 +2113,7 @@ async function lrOffer(id){
       <div class="hint" style="margin-top:10px">The slot is held for the family (48 hours by default, never later than 2 hours before the session). They book it themselves with a credit or by paying. You don't touch credits.</div>
       <div class="lr-credits ${Number(r.private_credits||0)>0?'':'none'}">Family has ${Number(r.private_credits||0)} private credit${Number(r.private_credits||0)===1?'':'s'}</div>
     </div>
-    <div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="lrGo" onclick="lrSubmitOffer()">${reoffer?'Send updated offer':'Send offer'}</button></div>
+    <div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="lrGo" onclick="lrSubmitOffer()">${approving?'Approve request':(reoffer?'Send updated offer':'Send offer')}</button></div>
   </div></div>`;
   closeModal();document.body.insertAdjacentHTML('beforeend',html);lrCount();lrKind();lrFitModal();
 }
@@ -2156,8 +2167,8 @@ async function lrSubmitOffer(){
   LR.flash={msg:`${d.kind==='approved'?'Approved':'Counter-offer sent'}: ${r.player_name||'family'} can now book ${lrFmtDate(date)} · ${t12Range(start,end)} with ${coach}${d.expires_at?'. Held until '+lrFmtTs(d.expires_at,loc):''}.`};
   lrAfterAction();
 }
-function lrDecline(id){
-  const r=lrFind(id);if(!r)return;
+async function lrDecline(id){
+  const r=await lrEnsure(id);if(!r)return;
   const html=`<div class="modal-bg lr-modal" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" id="lrModal" style="max-width:480px" data-id="${esc(r.id)}">
     <div class="modal-h"><div><h3>Decline request</h3><div class="hint">${esc(r.player_name||'Player')} · ${esc(lrTypeLabel(r))}</div></div><button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
     <div class="modal-b">
@@ -2184,6 +2195,7 @@ async function lrSubmitDecline(){
 }
 function lrAfterAction(){
   if(state.mod==='schedule'&&state.schedTab==='requests'){renderLessonRequests();}
+  else if(state.mod==='schedule'&&typeof renderSchedule==='function'){renderSchedule();}
   else lrProbe(true);
 }
 /* ===== end Lesson requests ===== */
@@ -2219,7 +2231,7 @@ function renderSchedule(){
   <div class="weekgrid" style="${state.schedView==='day'?'grid-template-columns:1fr':''}">
     ${days.map(d=>{const iso=toISO(d);const evs=staffEventsForDate(iso);const isToday=iso===todayISO;
       return `<div class="daycol">
-        <div class="dayhead ${isToday?'today':''}">${dayName(d)}<small>${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}</small></div>
+        <div class="dayhead ${isToday?'today':''}">${dayName(d)}<small>${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}</small><button type="button" class="btn btn-sm" style="margin-top:6px;min-height:32px;padding:4px 8px;font-size:11px" onclick="event.stopPropagation();staffBookPrivate({date:'${iso}'})">＋ Private</button></div>
         <div class="daybody" id="day_${iso}">
           ${evs.map(e=>{const bk=bookedList(e.id,iso);const dwLive=SCHED_TABLE&&e.type==='class';const dw=dwLive?dwCached(e.id+'|'+iso):null;const dwCap=(dw&&dw.cap)||e.cap;const full=e.type==='class'&&(dwLive?(!!dw&&dw.booked>=dwCap):bk.length>=e.cap);
             const title=e.type==='appointment'?(bk.length?nameOf(byId(bk[0])||{first:'Booked',last:''}):e.name):e.name;
@@ -2325,7 +2337,8 @@ async function apptDetail(id){
       <div class="info-row"><span class="k">Status</span><span class="v">${esc(a.status||'Booked')}</span></div>
     </div>
     <div class="modal-f">
-      <button class="btn" style="margin-right:auto;color:var(--red)" onclick="cancelApptStaff('${a.id}','${a.pass_id||''}')">Cancel</button>
+      ${(String(a.date)<=toISO(new Date())&&!/cancel/i.test(a.status||''))?`<button class="btn" style="margin-right:auto;min-height:44px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel('private','${a.id}')">Early Cancel</button>`:`<span style="margin-right:auto"></span>`}
+      <button class="btn" style="color:var(--red)" onclick="staffCancelAppointment('${a.id}')">Cancel</button>
       <button class="btn ${a.status==='Attended'?'btn-primary':''}" onclick="apptStatus('${a.id}','Attended')">✓ Attended</button>
       <button class="btn" onclick="apptStatus('${a.id}','No-show')">No-show</button>
       <button class="btn" onclick="coachFeedbackModal('${a.id}','${a.client_id}','${jsa(a.client_name)}','${(a.lesson_type==='private_gk'?'Goalkeeper':'Private')+' Lesson'}','${a.date}','${jsa(a.coach||'')}')">Feedback</button>
@@ -2333,24 +2346,58 @@ async function apptDetail(id){
   </div></div>`;
   closeModal();document.body.insertAdjacentHTML("beforeend",html);
 }
-function staffBookPrivate(){
-  const coaches=['', ...new Set((TCLASSES||[]).flatMap(c=>String(c.coach||'').split(',').map(s=>s.trim()).filter(Boolean)))];
-  const html=`<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:480px">
+function spDefaultLoc(){
+  const key=typeof staffLocKey==='function'?staffLocKey():'all';
+  if(key==='sd')return 'San Diego - Refine SD';
+  if(key==='kc')return 'Lenexa - Refine KC';
+  return LOCATIONS[0];
+}
+function spField(k){const e=document.getElementById('sp_'+k);return e?String(e.value||'').trim():'';}
+function spNormTime(v){return typeof hmNorm==='function'?hmNorm(v):String(v||'').slice(0,5);}
+async function spCoachNames(){
+  const names=new Set();
+  try{if(typeof ensureStaffRoster==='function')await ensureStaffRoster();}catch(e){}
+  try{if(typeof STAFFLIST==='function')STAFFLIST(true).forEach(s=>{if(s&&s.name)names.add(s.name);});}catch(e){}
+  (TCLASSES||[]).forEach(c=>String(c.coach||'').split(',').map(s=>s.trim()).filter(Boolean).forEach(n=>names.add(n)));
+  try{const r=await sb.from('coach_availability').select('coach');((r&&r.data)||[]).forEach(a=>{if(a&&a.coach)names.add(a.coach);});}catch(e){}
+  if(state.krSched&&state.krSched.coach)names.add(state.krSched.coach);
+  return [...names].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+}
+async function staffBookPrivate(pre){
+  pre=pre||{};
+  const coaches=await spCoachNames();
+  const date=pre.date||((state.schedView==='day'&&state.schedAnchor)||toISO(new Date()));
+  const loc=pre.loc||spDefaultLoc();
+  const coach=pre.coach||((state.krSched&&state.krSched.coach)||'');
+  const type=pre.type==='private_gk'?'private_gk':'private';
+  const start=pre.start?spNormTime(pre.start):'';
+  const end=pre.end?spNormTime(pre.end):(start&&typeof StaffFixes!=='undefined'?StaffFixes.addMinutesHm(start,60):'');
+  const html=`<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal" style="max-width:520px">
     <div class="modal-h"><h3>Book Private Lesson</h3><button class="x" onclick="closeModal()">×</button></div>
     <div class="modal-b">
-      <div class="field"><label>Client</label><input type="text" id="sp_search" placeholder="Search name or email…" oninput="spSearch()" autocomplete="off"><div id="sp_results"></div><div id="sp_chosen" class="hint" style="margin-top:4px"></div></div>
+      <div class="field"><label>Client / player</label><input type="text" id="sp_search" placeholder="Search name or email…" oninput="spSearch()" autocomplete="off"><div id="sp_results"></div><div id="sp_chosen" class="hint" style="margin-top:4px"></div></div>
       <div class="grid2">
-        <div class="field"><label>Type</label><select id="sp_type"><option value="private">Private</option><option value="private_gk">Goalkeeper</option></select></div>
-        <div class="field"><label>Coach</label><input type="text" id="sp_coach" list="spCoaches"><datalist id="spCoaches">${coaches.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></div>
-        <div class="field"><label>Date</label><input type="date" id="sp_date" value="${toISO(new Date())}"></div>
-        <div class="field"><label>Time (24h)</label><input type="text" id="sp_time" placeholder="16:00"></div>
-        <div class="field"><label>Location</label><select id="sp_loc">${LOCATIONS.map(l=>`<option>${l}</option>`).join("")}</select></div>
+        <div class="field"><label>Type</label><select id="sp_type" onchange="spTypeChanged()"><option value="private" ${type==='private'?'selected':''}>Private</option><option value="private_gk" ${type==='private_gk'?'selected':''}>Goalkeeper</option></select></div>
+        <div class="field"><label>Coach</label><select id="sp_coach" onchange="spRefreshCheck()"><option value="">Choose a coach…</option>${coaches.map(c=>`<option value="${esc(c)}" ${c===coach?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="field"><label>Date</label><input type="date" id="sp_date" value="${esc(date)}" onchange="spRefreshCheck()"></div>
+        <div class="field"><label>Location</label><select id="sp_loc" onchange="spRefreshCheck()">${LOCATIONS.map(l=>`<option ${l===loc?'selected':''}>${esc(l)}</option>`).join('')}${loc&&!LOCATIONS.includes(loc)?`<option selected>${esc(loc)}</option>`:''}</select></div>
+        <div class="field"><label>Start (24h)</label><input type="text" id="sp_time" placeholder="16:00" value="${esc(start)}" oninput="spStartChanged()"></div>
+        <div class="field"><label>End (24h)</label><input type="text" id="sp_end" placeholder="17:00" value="${esc(end)}" oninput="spRefreshCheck()"></div>
+        <div class="field"><label>Duration</label><select id="sp_dur" onchange="spDurChanged()"><option value="30">30 min</option><option value="45">45 min</option><option value="60" selected>60 min</option><option value="90">90 min</option></select></div>
+        <div class="field"><label>Pass / credit</label><select id="sp_pass" onchange="spRefreshCheck()"><option value="auto">Use a matching credit if they have one</option><option value="unpaid">Book unpaid</option></select></div>
       </div>
-      <div class="hint">Draws a matching credit if the client has one, otherwise books unpaid.</div>
+      <div id="sp_status" class="hint" style="margin-top:8px">Pick a coach, date, and time to check availability.</div>
+      <label id="sp_override_wrap" class="hint" style="display:none;margin-top:8px;gap:8px;align-items:flex-start;background:#fff7e6;border:1px solid #f0c36a;border-radius:10px;padding:10px 12px;color:#8a5a00">
+        <input type="checkbox" id="sp_override" style="width:auto;margin-top:3px">
+        <span>Override availability and book anyway. Use this when the coach has no hours listed, or the time does not match the availability grid.</span>
+      </label>
+      <div class="hint" style="margin-top:8px">A matching credit is used when one is available. Staff can still book a coach with no listed hours.</div>
     </div>
-    <div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveStaffPrivate()">Book</button></div>
+    <div class="modal-f"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" id="sp_book" onclick="saveStaffPrivate()">Book</button></div>
   </div></div>`;
-  closeModal();document.body.insertAdjacentHTML("beforeend",html);window.__spClient=null;
+  closeModal();document.body.insertAdjacentHTML("beforeend",html);window.__spClient=null;window.__spPasses=[];window.__spBusy=false;
+  if(start&&end&&typeof StaffFixes!=='undefined'){const dur=StaffFixes.parseHm(end)-StaffFixes.parseHm(start);const sel=document.getElementById('sp_dur');if(sel&&[30,45,60,90].includes(dur))sel.value=String(dur);}
+  spRefreshCheck();
 }
 let _spT=null;
 function spSearch(){clearTimeout(_spT);_spT=setTimeout(async()=>{
@@ -2359,20 +2406,128 @@ function spSearch(){clearTimeout(_spT);_spT=setTimeout(async()=>{
   const {data}=await sb.from('clients').select('*').or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%`).limit(6);
   box.innerHTML=(data||[]).map(c=>`<div class="info-row" style="cursor:pointer" onclick="spPick('${c.id}','${jsa(tName(c))}')"><span class="k" style="width:auto;flex:1">${esc(tName(c))}<div class="muted" style="font-size:11px">${esc(c.email||'')}</div></span></div>`).join("");
 },220);}
-async function spPick(id,name){const {data}=await sb.from('clients').select('*').eq('id',id).maybeSingle();window.__spClient=data;document.getElementById('sp_results').innerHTML='';document.getElementById('sp_search').value=name;document.getElementById('sp_chosen').textContent='Selected: '+name;}
+async function spPick(id,name){
+  const {data}=await sb.from('clients').select('*').eq('id',id).maybeSingle();
+  window.__spClient=data;
+  document.getElementById('sp_results').innerHTML='';
+  document.getElementById('sp_search').value=name;
+  document.getElementById('sp_chosen').textContent='Selected: '+name;
+  await spLoadPasses();
+}
+async function spLoadPasses(){
+  const sel=document.getElementById('sp_pass');if(!sel)return;
+  const c=window.__spClient;window.__spPasses=[];
+  sel.innerHTML='<option value="auto">Use a matching credit if they have one</option><option value="unpaid">Book unpaid</option>';
+  if(!c)return;
+  let rows=[];
+  try{rows=await passesFor(c);}catch(e){rows=[];}
+  const type=spField('type')||'private';
+  const want=type==='private_gk'?['private_gk','private']:['private'];
+  window.__spPasses=(rows||[]).filter(p=>!p.weekly&&(p.credits_remaining||0)>0&&(!p.type||want.includes(p.type))&&(Number(p.group_size)||1)===1);
+  window.__spPasses.forEach(p=>{
+    sel.insertAdjacentHTML('beforeend',`<option value="${esc(p.id)}">${esc(p.purchase_option||p.name||p.type||'Pass')} · ${Number(p.credits_remaining)||0} left</option>`);
+  });
+  const chosen=document.getElementById('sp_chosen');
+  if(chosen)chosen.textContent='Selected: '+tName(c)+(window.__spPasses.length?' · '+window.__spPasses.reduce((n,p)=>n+(Number(p.credits_remaining)||0),0)+' private credit(s)':' · no private credits on file');
+}
+function spStartChanged(){
+  const start=spField('time');
+  const dur=Number(spField('dur'))||60;
+  const endEl=document.getElementById('sp_end');
+  if(endEl&&start&&typeof StaffFixes!=='undefined'&&StaffFixes.parseHm(start)!=null)endEl.value=StaffFixes.addMinutesHm(spNormTime(start),dur);
+  spRefreshCheck();
+}
+function spDurChanged(){spStartChanged();}
+async function spTypeChanged(){await spLoadPasses();spRefreshCheck();}
+async function spRefreshCheck(){
+  const box=document.getElementById('sp_status');const wrap=document.getElementById('sp_override_wrap');if(!box)return;
+  const coach=spField('coach'), date=spField('date'), start=spField('time'), end=spField('end'), type=spField('type')||'private', loc=spField('loc');
+  if(!coach||!date||!start||!end){box.textContent='Pick a coach, date, and time to check availability.';if(wrap)wrap.style.display='none';return;}
+  box.textContent='Checking coach availability…';
+  let windows=[],appts=[],off=false;
+  try{const r=await sb.from('coach_availability').select('*').eq('coach',coach);windows=(r&&r.data)||[];}catch(e){}
+  try{const r=await sb.from('appointments').select('id,coach,date,start_time,end_time,status,client_name').eq('coach',coach).eq('date',date);appts=(r&&r.data)||[];}catch(e){}
+  try{const r=await sb.from('coach_timeoff').select('coach,date').eq('coach',coach).eq('date',date);off=!!((r&&r.data)||[]).length;}catch(e){}
+  const startN=spNormTime(start), endN=spNormTime(end);
+  const check=(typeof StaffFixes!=='undefined'&&StaffFixes.availabilityCheck)?StaffFixes.availabilityCheck(windows,{coach,date,start:startN,end:endN,type,location:loc}):{ok:false,needsOverride:true,message:'Availability could not be checked.'};
+  const hits=(typeof StaffFixes!=='undefined'&&StaffFixes.appointmentOverlaps)?StaffFixes.appointmentOverlaps(appts,{coach,date,start:startN,end:endN}):[];
+  window.__spCheck={check,hits,off,start:startN,end:endN};
+  if(hits.length){
+    const h=hits[0];
+    box.innerHTML='<span style="color:var(--red);font-weight:700">Coach conflict:</span> '+esc(coach)+' already has '+(h.client_name?esc(h.client_name)+' ':'a lesson ')+'at '+esc(typeof t12==='function'?t12(h.start_time):h.start_time)+'. Pick another time or cancel the other lesson first.';
+    if(wrap)wrap.style.display='none';
+    return;
+  }
+  if(check.ok&&!off){
+    box.innerHTML='<span style="color:var(--green);font-weight:700">Open on the availability grid.</span> This time matches a listed window.';
+    if(wrap)wrap.style.display='none';
+    const ov=document.getElementById('sp_override');if(ov)ov.checked=false;
+    return;
+  }
+  const why=off?'This coach is marked off that day.':(check.message||'This time is not on the coach\'s availability grid.');
+  box.innerHTML='<span style="color:#8a5a00;font-weight:700">Availability override needed.</span> '+esc(why);
+  if(wrap)wrap.style.display='flex';
+}
+function spRpcMissing(err){
+  const msg=String((err&&err.message)||err||'');
+  return !!(err&&(err.code==='PGRST202'||err.code==='42883'||/could not find the function|schema cache/i.test(msg)));
+}
 async function saveStaffPrivate(){
+  if(window.__spBusy)return;
   const c=window.__spClient;if(!c){alert('Choose a client.');return;}
-  const g=k=>{const e=document.getElementById('sp_'+k);return e?e.value.trim():"";};
-  if(!g('time')){alert('Enter a time.');return;}
-  const type=g('type');const ps=await passesFor(c);const credit=eligiblePass(ps,{name:type==='private_gk'?'Goalkeeper':'Private'});
-  const r=await sb.from('appointments').insert({client_id:c.id,client_name:tName(c),coach:g('coach'),date:g('date'),start_time:g('time'),lesson_type:type,location:g('loc'),pass_id:credit?credit.id:null,status:'Booked'});
-  if(r.error){alert('Booking failed: '+r.error.message);return;}
-  if(credit&&!credit.weekly)await sb.from('passes').update({credits_remaining:Math.max(0,(credit.credits_remaining||0)-1)}).eq('id',credit.id);
-  const ev={name:(type==='private_gk'?'Goalkeeper':'Private')+' Lesson',start:g('time'),coach:g('coach'),loc:g('loc')};notifyBooking(ev,g('date'),tName(c),c.email);
-  closeModal();renderSchedule();
+  const coach=spField('coach'), date=spField('date'), type=spField('type')||'private', loc=spField('loc');
+  const start=spNormTime(spField('time')), end=spNormTime(spField('end'));
+  if(!coach){alert('Choose a coach.');return;}
+  if(!date){alert('Pick a date.');return;}
+  if(!start||!end||(typeof hm==='function'&&hm(end)<=hm(start))){alert('Enter a start time and an end time after it.');return;}
+  await spRefreshCheck();
+  const stateCheck=window.__spCheck||{};
+  if(stateCheck.hits&&stateCheck.hits.length){alert('That coach already has a lesson that overlaps this time.');return;}
+  const needsOverride=!!((stateCheck.check&&stateCheck.check.needsOverride)||stateCheck.off);
+  const override=!!(document.getElementById('sp_override')||{}).checked;
+  if(needsOverride&&!override){alert('This time is outside the coach\'s listed availability. Check override to book anyway.');return;}
+  const passChoice=spField('pass')||'auto';
+  const unpaid=passChoice==='unpaid';
+  const passId=(!unpaid&&passChoice!=='auto')?passChoice:null;
+  window.__spBusy=true;
+  const btn=document.getElementById('sp_book');if(btn){btn.disabled=true;btn.textContent='Booking…';}
+  try{
+    let usedRpc=false;
+    if(typeof sb!=='undefined'&&sb&&sb.rpc){
+      const r=await sb.rpc('staff_book_private',{
+        p_player:c.id,p_coach:coach,p_date:date,p_start:start,p_end:end,p_type:type,p_location:loc,
+        p_pass:passId,p_override_availability:override,p_unpaid:unpaid
+      });
+      if(!r.error){
+        usedRpc=true;
+        const d=r.data||{};
+        if(d.ok===false){alert(d.message||'Could not book this lesson.');return;}
+      }else if(!spRpcMissing(r.error)){
+        alert('Booking failed: '+(r.error.message||'Please try again.'));return;
+      }
+    }
+    if(!usedRpc){
+      // SQL not approved yet: keep the previous staff insert, with the same overlap and override checks.
+      const ps=await passesFor(c);
+      let credit=null;
+      if(!unpaid){
+        if(passId)credit=(ps||[]).find(p=>String(p.id)===String(passId))||null;
+        else credit=eligiblePass((ps||[]).filter(p=>/^private/.test(String(p.type||''))),{name:type==='private_gk'?'Goalkeeper':'Private'});
+        if(credit&&credit.weekly)credit=null;
+      }
+      const ins=await sb.from('appointments').insert({client_id:c.id,client_name:tName(c),coach,date,start_time:start,end_time:end,lesson_type:type,location:loc,pass_id:credit?credit.id:null,status:'Booked'}).select('id').maybeSingle();
+      if(ins.error){alert('Booking failed: '+ins.error.message);return;}
+      if(credit&&!credit.weekly)await sb.from('passes').update({credits_remaining:Math.max(0,(credit.credits_remaining||0)-1)}).eq('id',credit.id);
+    }
+    const ev={name:(type==='private_gk'?'Goalkeeper':'Private')+' Lesson',start,coach,loc};notifyBooking(ev,date,tName(c),c.email);
+    closeModal();renderSchedule();
+  }finally{
+    window.__spBusy=false;
+    if(btn){btn.disabled=false;btn.textContent='Book';}
+  }
 }
 async function apptStatus(id,status){await sb.from('appointments').update({status,checked_in_at:status==='Attended'?new Date().toISOString():null}).eq('id',id);closeModal();renderSchedule();}
-async function cancelApptStaff(id,passId){if(!confirm('Cancel this private lesson?'))return;await sb.from('appointments').update({status:'Cancelled'}).eq('id',id);if(passId){const {data:p}=await sb.from('passes').select('credits_remaining,weekly').eq('id',passId).maybeSingle();if(p&&!p.weekly)await sb.from('passes').update({credits_remaining:(p.credits_remaining||0)+1}).eq('id',passId);}closeModal();renderSchedule();}
+async function cancelApptStaff(id,passId){if(typeof staffCancelAppointment==='function')return staffCancelAppointment(id);if(!confirm('Cancel this private lesson and return the credit?'))return;const got=await sb.from('appointments').select('id,status,pass_id').eq('id',id).maybeSingle();if(!got.data||/cancel/i.test(got.data.status||'')){alert('This lesson is already cancelled.');return;}await sb.from('appointments').update({status:'Cancelled'}).eq('id',id);const pid=passId||got.data.pass_id;if(pid){const {data:p}=await sb.from('passes').select('credits_remaining,weekly').eq('id',pid).maybeSingle();if(p&&!p.weekly)await sb.from('passes').update({credits_remaining:(p.credits_remaining||0)+1}).eq('id',pid);}closeModal();renderSchedule();}
 function schedToday(){state.schedAnchor=toISO(new Date());renderSchedule();}
 function schedMove(dir){
   if(state.schedView==='month'){const d=parseISO(state.schedAnchor);state.schedAnchor=toISO(new Date(d.getFullYear(),d.getMonth()+dir,1));renderSchedule();return;}
@@ -7846,7 +8001,9 @@ async function renderTClientProfile(){
      <div class="card" style="margin-top:16px" id="txCardS"><div class="card-h">Transactions</div><div class="card-b"><div class="hint">Loading…</div></div></div>
      <div class="card" style="margin-top:16px" id="formsCardS"><div class="card-h">Forms &amp; Health</div><div class="card-b"><div class="hint">Loading…</div></div></div>
    </div></div>`;
-  renderCreditsCard(c);renderStaffProfileExtras(c);renderClientNotes(c.id);
+  if(typeof renderStaffSessionControls==='function')renderStaffSessionControls(c);else renderCreditsCard(c);
+  renderStaffProfileExtras(c);renderClientNotes(c.id);
+  if(typeof renderClientAttendance==='function')renderClientAttendance(c);
   fillAvatars(app);
   if(c.email)loadActivationLast(c.email,'actProfStatus');
 }
@@ -7988,7 +8145,7 @@ const SB_URL="https://gmuafxuyxipxmxnzehfx.supabase.co";
 const SB_KEY="sb_publishable_l84zXcxyOxMK8P4bQ9FKpA_crtfqHKP";
 const SB_ROW="refine-shared";
 var PASSES_READY=null,PASSES_PROBED=false;  // ROCP-14: credits wait for the passes probe (no 0 flash)
-var sb=null,cloudOn=false,cloudTimer=null,lastPushAt=0,applying=false,TABLE_MODE=false,TABLE_MODE_ERR="",TCLASSES=[],SCHED_TABLE=false,PASSES_TABLE=false,STORE_PRODUCTS=[],PRODUCTS_TABLE=false,CLIENT_LOGIN=false,WL_LIVE={},AUTH_EMAIL='',AUTH_NAME='';
+var sb=null,cloudOn=false,cloudTimer=null,lastPushAt=0,applying=false,TABLE_MODE=false,TABLE_MODE_ERR="",TCLASSES=[],SCHED_TABLE=false,PASSES_TABLE=false,STORE_PRODUCTS=[],PRODUCTS_TABLE=false,CLIENT_LOGIN=false,WL_LIVE={},AUTH_EMAIL='',AUTH_NAME='',AUTH_COACH=null,AUTH_OWNER=false;
 // Client-only build flag. The staff app leaves this false; the client app sets window.__CLIENT_ONLY=true
 // in a tiny inline script before this one, which hides all staff/coach surfaces and locks to the client portal.
 var CLIENT_ONLY=(typeof window!=='undefined'&&window.__CLIENT_ONLY===true);
@@ -8430,6 +8587,8 @@ async function afterAuth(){
       sb.from('app_staff').select('email').ilike('email',likeEm).maybeSingle().then(r=>!!(r&&r.data),()=>false)
     ]);
     AUTH_NAME=(coachRow&&coachRow.name)||(clientRow&&tName(clientRow))||'';
+    AUTH_COACH=coachRow||null;
+    AUTH_OWNER=!!isOwner;
     const lockTo=(v)=>{state.view=v;const vt=document.getElementById('viewToggle');if(vt)vt.style.display='none';
       const mn=document.getElementById('modnav');if(mn)mn.style.display='none';const sb2=document.getElementById('searchBox');if(sb2)sb2.style.display='none';const ab=document.getElementById('addClientBtn');if(ab)ab.style.display='none';const sl=document.getElementById('staffLocToggle');if(sl)sl.style.display='none';
       if(typeof syncStaffChrome==='function')syncStaffChrome();if(typeof setTopbarAvatar==='function')setTopbarAvatar();};
@@ -10005,7 +10164,8 @@ async function promoteFromWaitlist(classId, date) { if (await rbInit()) return; 
 async function cancelBooking(bid, passId, evid, date) {
   if (!(await rbInit())) return cancelBookingLegacy(bid, passId, evid, date);
   if (!confirm('Cancel this booking and refund the credit?')) return;
-  const r = await rbRpc('cancel_booking', { p_booking_id: String(bid), p_waive_late: true });
+  const staffCancel = await sb.rpc('staff_cancel_booking', { p_booking_id: String(bid) });
+  const r = (!staffCancel.error) ? staffCancel.data : await rbRpc('cancel_booking', { p_booking_id: String(bid), p_waive_late: true });
   if (!(r && r.ok)) alert('Could not cancel: ' + ((r && r.message) || ''));
   rbBust(); const ev = findEvent(evid, date); renderBookArea(ev, date);
 }
@@ -10050,10 +10210,13 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 </script>
 <input type="file" id="avatarFile" accept="image/*" hidden autocomplete="off">
 <script src="coach-app.js"></script><!-- Refine coach mobile (phase 1): must load after the main script -->
-<script src="broadcast-email.js?v=kr1630-7"></script>
-<script src="broadcast-merge.js?v=kr1630-7"></script>
-<script src="staff-ops.js?v=kr1630-7"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
-<script src="staff-plus.js?v=kr1630-7"></script>
+<script src="broadcast-email.js?v=kr1630-8"></script>
+<script src="broadcast-merge.js?v=kr1630-8"></script>
+<script src="staff-fixes.js"></script>
+<script src="staff-ops.js?v=kr1630-8"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="owner-schedule.js"></script>
+<script src="sd-booking-window.js"></script>
+<script src="staff-plus.js?v=kr1630-8"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>

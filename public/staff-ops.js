@@ -228,7 +228,8 @@ KR.applyDayFilters=function(){var f=state.krSched;
     var coach=pv?co.split('•').slice(-1)[0]:co;var show=(pv?f.pv:f.cls)&&KR.coachMatch(coach);if(e.classList.contains('kr-av'))show=f.av&&KR.coachMatch(e.dataset.coach);e.style.display=show?'':'none';});
   if(f.av){[].slice.call(document.querySelectorAll('.daybody[id^="day_"]')).forEach(function(d){if(d.querySelector('.kr-av'))return;var iso=d.id.slice(4);var dow=parseISO(iso).getDay();
     var seenAv={};(KR._avail||[]).filter(function(a){if(!(Number(a.day_of_week)===dow&&(!a.start_date||iso>=a.start_date)&&(!a.end_date||iso<=a.end_date)&&staffLocMatches(a.location||'')&&KR.coachMatch(a.coach)))return false;var k=a.coach+'|'+hmNorm(a.start_time)+'|'+hmNorm(a.end_time)+'|'+(a.location||'');if(seenAv[k])return false;seenAv[k]=1;return true;}).forEach(function(a){
-      d.insertAdjacentHTML('beforeend','<div class="evt kr-av" data-coach="'+esc(a.coach)+'"><div class="t">'+t12(a.start_time)+'–'+t12(a.end_time)+'</div><div class="nm">Available</div><div class="co">'+esc(a.coach)+(a.location?' • '+esc(locShort(a.location)):'')+'</div><span class="cap">'+(a.lesson_type==='private_gk'?'GK':'1:1')+'</span></div>');});});}
+      var st=hmNorm(a.start_time);var slot=Number(a.slot_min)||60;var en=mh(hm(st)+slot);
+      d.insertAdjacentHTML('beforeend','<div class="evt kr-av" data-coach="'+esc(a.coach)+'" style="cursor:pointer" onclick="staffBookPrivate({date:\''+iso+'\',coach:\''+jsa(a.coach)+'\',start:\''+jsa(st)+'\',end:\''+jsa(en)+'\',loc:\''+jsa(a.location||'')+'\',type:\''+(a.lesson_type==='private_gk'?'private_gk':'private')+'\'})"><div class="t">'+t12(a.start_time)+'–'+t12(a.end_time)+'</div><div class="nm">Available</div><div class="co">'+esc(a.coach)+(a.location?' • '+esc(locShort(a.location)):'')+'</div><span class="cap">'+(a.lesson_type==='private_gk'?'GK':'1:1')+'</span></div>');});});}
 };
 KR.monthData=async function(anchor){var y=anchor.getFullYear(),m=anchor.getMonth();var from=toISO(new Date(y,m,1)),to=toISO(new Date(y,m+1,0));
   if(!KR.live())return {bk:{},ov:{},appts:[]};
@@ -294,11 +295,13 @@ KR.ciLoad=async function(date){var evs=staffEventsForDate(date).filter(function(
   var cfg=await KR.waiverCfg();var wm={};try{wm=await KR.waiverMap(people,cfg.require_waiver?cfg.waiver_version:null);}catch(e){}
   KR._ci={date:date,evs:evs,bks:bks,aps:aps,wm:wm,cfg:cfg};};
 KR.stPill=function(s){if(KR.isAtt(s))return '<span class="pill member">Checked in ✓</span>';if(KR.isNoShow(s))return '<span class="pill inactive">No-show</span>';if(/late/i.test(s||''))return '<span class="pill prospect">Late cancel</span>';if(KR.isCancel(s))return '<span class="pill inactive">Cancelled</span>';return '<span class="pill">Booked</span>';};
+function Cdate(){return (KR._ci&&KR._ci.date)||KR.today();}
 KR.ciRow=function(kind,r,loc){var s=r.status||'Booked';var booked=!KR.isAtt(s)&&!KR.isNoShow(s)&&!KR.isCancel(s);var w=KR._ci.wm[String(r.client_id)];var cfg=KR._ci.cfg;
   var wb=cfg.require_waiver?(w?'<span class="fd-badge fd-ok">✓ Waiver '+esc(cfg.waiver_version)+'</span>':'<span class="fd-badge fd-bad">Waiver needed</span>'):'';
   var A=function(act,l,p){return '<button class="btn btn-sm'+(p?' btn-primary':'')+'" onclick="KR.ciAct(\''+kind+'\',\''+r.id+'\',\''+act+'\')">'+l+'</button>';};
   return '<div class="kr-ci-row" data-name="'+esc(String(r.client_name||'').toLowerCase())+'"><div class="kr-ci-nm">'+esc(r.client_name||'')+' '+wb+'</div><div class="kr-ci-st">'+KR.stPill(s)+'</div><div class="kr-acts">'+
-    (booked?A('in','Check in',1)+A('noshow','No-show')+A('late','Late cancel'):A('undo','Undo'))+'</div></div>';};
+    (booked?A('in','Check in',1)+A('noshow','No-show')+A('late','Late cancel')+(String(Cdate())<=KR.today()?'<button class="btn btn-sm" style="min-height:36px;background:#fff7e6;border-color:#f0c36a;color:#8a5a00" onclick="staffEarlyCancel(\''+(kind==='a'?'private':'class')+'\',\''+r.id+'\')">Early Cancel</button>':''):A('undo','Undo'))+'</div></div>';};
+KR.CdateSafe=function(){return (KR._ci&&KR._ci.date)||KR.today();};
 KR.ciDraw=function(){var C=KR._ci;var el=document.getElementById('krCiBody');if(!C||!el)return;var q=String(state.krCiQ||'').trim().toLowerCase();
   var match=function(r){return !q||String(r.client_name||'').toLowerCase().indexOf(q)>=0;};var isToday=C.date===KR.today();var html='';
   C.evs.forEach(function(e){var ros=C.bks.filter(function(b){return String(b.class_id)===String(e.id)&&!/^cancel/i.test(b.status||'');});var shown=ros.filter(match);if(q&&!shown.length)return;

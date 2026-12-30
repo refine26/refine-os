@@ -1,0 +1,22 @@
+Rollback point recorded before merging PR #7.
+
+Recorded: 2026-12-28 (before merge)
+
+Git production main:
+  93d057f9f1f6b86d19d21484639a4c85e3c3fac5
+  93d057f Merge pull request #6 from refine26/cursor/staff-session-adjust-68e7
+
+Netlify site for the staff app:
+  booking.refinesoccer.com
+  site id: 1c407fab-4f70-46fe-a070-65ed07207a08
+  published production deploy id: 6b31e16d673c72f08c0ea34a
+  deploy commit: 93d057f9f1f6b86d19d21484639a4c85e3c3fac5
+  permalink: https://6b31e16d673c72f08c0ea34a--refinesoccer.netlify.app
+
+Rollback steps if Kaden wants the previous production app back:
+1. Revert the merge commit on main (git revert -m 1 <merge-sha>) and push,
+   OR in Netlify open site refinesoccer → Deploys → deploy
+   6b31e16d673c72f08c0ea34a → Publish deploy.
+2. Run database/sd-24h-booking-window.down.sql to drop the new triggers
+   and helper functions. That file does not delete bookings, appointments,
+   lesson requests, orders, credits, or ledger rows.
