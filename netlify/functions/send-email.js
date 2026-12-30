@@ -118,21 +118,35 @@ async function mapPool(items, limit, worker) {
 
 // Deliver one private email per recipient. Uses /emails for a single address
 // (same contract as before) and /emails/batch for 2+ so each object has to:[one].
-async function sendPrivate(key, from, recipients, subject, html, text, replyTo) {
+function payloadFor(addr, subject, html, text, byAddr) {
+  const custom = byAddr && byAddr[String(addr || '').trim().toLowerCase()];
+  if (!custom) return { subject, html, text };
+  return {
+    subject: custom.subject || subject,
+    html: custom.html != null ? custom.html : html,
+    text: custom.text != null ? custom.text : text
+  };
+}
+
+async function sendPrivate(key, from, recipients, subject, html, text, replyTo, byAddr) {
   const ids = [];
   const errors = [];
   let sentCount = 0;
   let failedCount = 0;
 
   if (recipients.length === 1) {
-    const one = await sendOne(key, buildMessage(from, recipients[0], subject, html, text, replyTo));
+    const p = payloadFor(recipients[0], subject, html, text, byAddr);
+    const one = await sendOne(key, buildMessage(from, recipients[0], p.subject, p.html, p.text, replyTo));
     if (one.ok) return { sentCount: 1, failedCount: 0, ids: one.id ? [one.id] : [], errors: [], lastStatus: 200 };
     return { sentCount: 0, failedCount: 1, ids: [], errors: [{ email: recipients[0], error: one.error }], lastStatus: one.status || 500 };
   }
 
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
     const chunk = recipients.slice(i, i + BATCH_SIZE);
-    const messages = chunk.map((addr) => buildMessage(from, addr, subject, html, text, replyTo));
+    const messages = chunk.map((addr) => {
+      const p = payloadFor(addr, subject, html, text, byAddr);
+      return buildMessage(from, addr, p.subject, p.html, p.text, replyTo);
+    });
     // Privacy invariant: every batch object addresses exactly one recipient.
     if (messages.some((m) => !Array.isArray(m.to) || m.to.length !== 1)) {
       failedCount += chunk.length;
@@ -148,7 +162,8 @@ async function sendPrivate(key, from, recipients, subject, html, text, replyTo) 
     // Batch is atomic: one bad address fails the whole request. Fall back to
     // individual /emails sends so the rest of the chunk can still go out.
     const results = await mapPool(chunk, INDIVIDUAL_CONCURRENCY, async (addr) => {
-      const one = await sendOne(key, buildMessage(from, addr, subject, html, text, replyTo));
+      const p = payloadFor(addr, subject, html, text, byAddr);
+      const one = await sendOne(key, buildMessage(from, addr, p.subject, p.html, p.text, replyTo));
       return { addr, one };
     });
     for (const row of results) {
@@ -189,6 +204,21 @@ exports.handler = async (event) => {
   if (!gate.ok) return { statusCode: gate.status, body: gate.body };
   // Not configured yet — succeed quietly so the app never breaks before you're ready.
   if (!KEY || !FROM) return { statusCode: 200, body: JSON.stringify({ sent: false, reason: 'email_not_configured' }) };
+  const personalized = Array.isArray(payload.messages) ? payload.messages : null;
+  const byAddr = {};
+  if (personalized && personalized.length) {
+    personalized.forEach((m) => {
+      const addr = String((m && (m.to || m.email)) || '').trim();
+      if (!addr) return;
+      byAddr[addr.toLowerCase()] = {
+        subject: m.subject || payload.subject,
+        html: m.html != null ? m.html : payload.html,
+        text: m.text != null ? m.text : payload.text
+      };
+    });
+    payload.to = Object.keys(byAddr);
+    if (!payload.subject) payload.subject = (personalized[0] && personalized[0].subject) || '';
+  }
   let to = normalizeTo(payload);
   if (!to.length || !payload.subject) return { statusCode: 400, body: JSON.stringify({ error: 'to and subject required' }) };
   if (payload.test && to.length !== 1) return json(400, { error: 'test_requires_one_recipient', sent: false });
@@ -212,6 +242,9 @@ exports.handler = async (event) => {
   if (!LIVE) {
     if (!TEST_TO) return { statusCode: 200, body: JSON.stringify({ sent: false, sent_count: 0, failed_count: 0, reason: 'paused_prelaunch', skipped }) };
     subject = '[TEST → ' + to.join(', ') + '] ' + subject;
+    if (byAddr[String(to[0] || '').toLowerCase()]) {
+      byAddr[String(TEST_TO).toLowerCase()] = byAddr[String(to[0]).toLowerCase()];
+    }
     to = [TEST_TO];
   }
 
@@ -224,7 +257,7 @@ exports.handler = async (event) => {
   const replyTo = replyToOf(payload);
 
   try {
-    const result = await sendPrivate(KEY, FROM, to, subject, html, text, replyTo);
+    const result = await sendPrivate(KEY, FROM, to, subject, html, text, replyTo, byAddr);
     const body = {
       sent: result.sentCount > 0,
       sent_count: result.sentCount,
@@ -246,4 +279,4 @@ exports.handler = async (event) => {
 
 // Test-only exports. Netlify invokes `handler`; these helpers let the privacy
 // suite assert that every Resend payload addresses a single recipient.
-exports._private = { buildMessage, normalizeTo, BATCH_SIZE, MAX_RECIPIENTS, sendPrivate };
+exports._private = { buildMessage, normalizeTo, BATCH_SIZE, MAX_RECIPIENTS, sendPrivate, payloadFor };
