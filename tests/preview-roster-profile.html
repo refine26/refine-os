@@ -42,14 +42,14 @@ var CLIENT_LOGIN=false;
 var COACH=null;
 var state={mod:'schedule',view:'staff',tClientId:null,schedAnchor:'2026-12-31'};
 var SAMPLE={
-  'c-lucas':{id:'c-lucas',name:'Lucas Vazquez',email:'lucas.parent@example.com',phone:'(619) 555-0148',location:'San Diego - Refine SD',team:'U12 Academy',age:'11',type:'Active Pass Holder'},
+  'c-jordan':{id:'c-jordan',name:'Jordan Hale',email:'jordan.parent@example.com',phone:'(619) 555-0148',location:'San Diego - Refine SD',team:'U12 Academy',age:'11',type:'Active Pass Holder'},
   'c-maya':{id:'c-maya',name:'Maya Chen',email:'maya.parent@example.com',phone:'(858) 555-0192',location:'San Diego - Refine SD',team:'U10',age:'9',type:'Active Pass Holder'},
   'c-noah':{id:'c-noah',name:'Noah Patel',email:'noah.parent@example.com',phone:'(760) 555-0114',location:'San Diego - Refine SD',team:'U12 Academy',age:'12',type:'Drop-in'}
 };
 function closeModal(){var m=document.getElementById('modalBg');if(m)m.remove();}
 function openEventDetail(){
   closeModal();
-  var players=['c-lucas','c-maya','c-noah'];
+  var players=['c-jordan','c-maya','c-noah'];
   document.body.insertAdjacentHTML('beforeend','<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()"><div class="modal"><div class="modal-h"><div><h3>Drop-in Technical Session</h3><div class="hint">6:15 PM • Wed, Dec 31 • San Diego</div></div><button class="x" onclick="closeModal()">×</button></div><div class="modal-b"><strong>Roster 3/8</strong>'+
     players.map(function(id){var p=SAMPLE[id];return '<div class="info-row"><span class="k">'+RosterProfile.label(p.id,p.name,'San Diego - Refine SD',{kind:'class',id:'dbc-tech',date:'2026-12-31'})+'</span><span><button class="btn">✓ In</button> <button class="btn">No-show</button> <button class="btn" style="color:var(--red)">Cancel</button></span></div>';}).join('')+
     '</div></div></div>');
@@ -80,7 +80,7 @@ function render(){
 <script>
 render();
 if(new URLSearchParams(location.search).get('screen')==='roster') openEventDetail();
-if(new URLSearchParams(location.search).get('screen')==='profile'){state.mod='clients';state.tClientId='c-lucas';window.__rpReturn={kind:'class',id:'dbc-tech',date:'2026-12-31'};render();}
+if(new URLSearchParams(location.search).get('screen')==='profile'){state.mod='clients';state.tClientId='c-jordan';window.__rpReturn={kind:'class',id:'dbc-tech',date:'2026-12-31'};render();}
 </script>
 </body>
 </html>

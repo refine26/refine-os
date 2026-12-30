@@ -1786,7 +1786,7 @@ async function renderBookArea(ev,date){
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <strong>Roster ${roster.length}/${ev.cap}</strong>${roster.length?`<button class="btn btn-sm" onclick="rosterMessageModal('${ev.id}','${date}','${jsa(ev.name)}')">✉ Message roster</button>`:''}</div>
     <div id="dbRoster">${roster.length?roster.map(b=>{const st=b.status||'Booked';const badge=st==='Attended'?'<span class="pill member">Attended ✓</span>':(st==='No-show'?'<span class="pill prospect">No-show</span>':'');
-      return `<div class="info-row"><span class="k" style="width:auto;flex:1">${rosterPlayerLabel(b.client_id,b.client_name,ev.loc||ev.location||'',{kind:'class',id:ev.id,date:date})} ${badge}</span>
+      return `<div class="info-row"><span class="k" style="width:auto;flex:1">${rosterPlayerLabel(b.client_id,b.client_name,(window.RosterProfile&&RosterProfile.sessionLoc?RosterProfile.sessionLoc(ev):(ev.loc||ev.location||'')),{kind:'class',id:ev.id,date:date})} ${badge}</span>
         <span class="v" style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='Attended'?'background:var(--blue);color:#fff':''}" onclick="markAttendance('${b.id}','Attended','${ev.id}','${date}')">✓ In</button>
           <button class="btn" style="padding:2px 8px;font-size:12px;${st==='No-show'?'background:var(--red);color:#fff':''}" onclick="markAttendance('${b.id}','No-show','${ev.id}','${date}')">No-show</button>
@@ -1803,7 +1803,7 @@ async function renderWaitlistArea(ev,date){
   const el=document.getElementById('dbWaitlist');if(!el)return;
   const {data:wl}=await sb.from('waitlist').select('*').eq('class_id',ev.id).eq('class_date',date).order('created_at');
   if(!wl||!wl.length){el.innerHTML='';return;}
-  el.innerHTML=`<div class="cdate">Waitlist (${wl.length})</div>${wl.map((w,i)=>`<div class="info-row"><span class="k" style="width:auto;flex:1">${i+1}. ${rosterPlayerLabel(w.client_id,w.client_name,ev.loc||ev.location||'',{kind:'class',id:ev.id,date:date})}</span>
+  el.innerHTML=`<div class="cdate">Waitlist (${wl.length})</div>${wl.map((w,i)=>`<div class="info-row"><span class="k" style="width:auto;flex:1">${i+1}. ${rosterPlayerLabel(w.client_id,w.client_name,(window.RosterProfile&&RosterProfile.sessionLoc?RosterProfile.sessionLoc(ev):(ev.loc||ev.location||'')),{kind:'class',id:ev.id,date:date})}</span>
     <span class="v" style="display:flex;gap:6px"><button class="btn" style="padding:2px 8px;font-size:12px" onclick="waitlistPromote('${w.id}','${ev.id}','${date}')">Book now</button><button class="btn" style="padding:2px 8px;font-size:12px;color:var(--red)" onclick="waitlistRemove('${w.id}','${ev.id}','${date}')">×</button></span></div>`).join("")}`;
 }
 async function waitlistPromoteLegacy(wid,evid,date){
@@ -2533,7 +2533,7 @@ function openEventDetail(tid,date){
   const notBooked=DATA.filter(c=>!bk.includes(c.id)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
   const roster=bk.map(id=>{const c=byId(id);if(!c)return"";const st=attMap[id]||"";
     return `<div class="roster-row"><div class="avatar" style="width:30px;height:30px;font-size:11px">${esc(initials(c))}</div>
-      <div>${rosterPlayerLabel(c.id,nameOf(c),e.loc||e.location||'',{kind:'class',id:tid,date:date})}<div class="hint">${esc(c.ageGroup||'')} ${c.team?'• '+esc(c.team):''}</div></div>
+      <div>${(typeof locIsSD==='function'&&!locIsSD(e.loc||e.location||''))?`<span class="link" onclick="closeModal();openProfile(${c.id})">${esc(nameOf(c))}</span>`:rosterPlayerLabel(c.id,nameOf(c),e.loc||e.location||'',{kind:'class',id:tid,date:date})}<div class="hint">${esc(c.ageGroup||'')} ${c.team?'• '+esc(c.team):''}</div></div>
       <div class="st">
         <span class="chip ${st==='Attended'?'on-att':''}" onclick="markAtt('${tid}','${date}',${c.id},'Attended')">Attended</span>
         <span class="chip ${st==='No-show'?'on-no':''}" onclick="markAtt('${tid}','${date}',${c.id},'No-show')">No-show</span>
@@ -10198,10 +10198,10 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 <script src="coach-app.js"></script><!-- Refine coach mobile (phase 1): must load after the main script -->
 <script src="broadcast-email.js?v=kr1630-5"></script>
 <script src="staff-fixes.js"></script>
-<script src="staff-ops.js?v=kr1630-5"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
-<script src="owner-schedule.js"></script>
+<script src="staff-ops.js?v=kr1630-6"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
+<script src="owner-schedule.js?v=rp1"></script>
 <script src="sd-booking-window.js"></script>
-<script src="roster-profile.js"></script>
+<script src="roster-profile.js?v=rp1"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>

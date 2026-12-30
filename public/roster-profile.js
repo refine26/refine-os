@@ -11,9 +11,11 @@
   function staffCanOpenProfiles(ctx) {
     ctx = ctx || {};
     if (ctx.clientLogin) return false;
-    if (ctx.coach) return false;
     var view = String(ctx.view || '');
+    // Coach-only logins are locked to the coach portal. An owner who also coaches
+    // still uses the staff view, so a leftover COACH name must not hide the links.
     if (view === 'client' || view === 'coach') return false;
+    if (ctx.coachLocked && view !== 'staff') return false;
     return ctx.staffView !== false;
   }
 
@@ -22,9 +24,22 @@
     try { view = (typeof state !== 'undefined' && state && state.view) || ''; } catch (e) {}
     var clientLogin = false;
     try { clientLogin = typeof CLIENT_LOGIN !== 'undefined' && !!CLIENT_LOGIN; } catch (e) {}
-    var coach = false;
-    try { coach = typeof COACH !== 'undefined' && !!COACH; } catch (e) {}
-    return { clientLogin: clientLogin, coach: coach, view: view, staffView: true };
+    var coachLocked = false;
+    try { coachLocked = typeof COACH !== 'undefined' && !!COACH; } catch (e) {}
+    return { clientLogin: clientLogin, coachLocked: coachLocked, view: view, staffView: true };
+  }
+
+  function sessionLoc(ev) {
+    if (!ev) return '';
+    if (ev.loc) return ev.loc;
+    if (ev.location) return ev.location;
+    try {
+      var id = String(ev.id || '');
+      var rows = typeof TCLASSES !== 'undefined' ? TCLASSES : [];
+      var row = rows.find(function (c) { return 'dbc' + c.id === id || String(c.id) === id; });
+      if (row && row.location) return row.location;
+    } catch (e) {}
+    return '';
   }
 
   function canLinkPlayer(opts) {
@@ -80,10 +95,27 @@
     } catch (e) {}
   }
 
+  function clearReturn() {
+    root.__rpReturn = null;
+    root.__rpClientId = null;
+  }
+
+  function syncReturnTarget() {
+    if (!root.__rpReturn) return;
+    var mod = '';
+    var clientId = null;
+    try {
+      mod = (typeof state !== 'undefined' && state && state.mod) || '';
+      clientId = typeof state !== 'undefined' && state ? state.tClientId : null;
+    } catch (e) {}
+    if (mod !== 'clients' || !clientId || String(clientId) !== String(root.__rpClientId || '')) clearReturn();
+  }
+
   function open(clientId, ret) {
     if (!clientId) return;
     if (!staffCanOpenProfiles(liveStaffContext())) return;
     root.__rpReturn = parseReturn(ret);
+    root.__rpClientId = clientId;
     try { if (typeof closeModal === 'function') closeModal(); } catch (e) {}
     if (typeof state === 'undefined') return;
     var tableMode = false;
@@ -101,7 +133,7 @@
 
   async function backToSession() {
     var ret = root.__rpReturn;
-    root.__rpReturn = null;
+    clearReturn();
     if (typeof state === 'undefined') return;
     state.tClientId = null;
     state.profileId = null;
@@ -132,10 +164,13 @@
   function decorateProfileBack() {
     var ret = root.__rpReturn;
     if (!ret || !ret.kind) return;
-    var link = document.querySelector('#app .link');
+    var links = document.querySelectorAll('#app .link');
+    var link = null;
+    for (var i = 0; i < links.length; i++) {
+      var text = String(links[i].textContent || '');
+      if (text.indexOf('Clients') >= 0 || text.indexOf('Back to session') >= 0) { link = links[i]; break; }
+    }
     if (!link) return;
-    var text = String(link.textContent || '');
-    if (text.indexOf('Clients') < 0 && text.indexOf('Back') < 0) return;
     link.textContent = '← Back to session';
     link.setAttribute('onclick', 'RosterProfile.backToSession()');
   }
@@ -144,10 +179,13 @@
     isSD: isSD,
     staffCanOpenProfiles: staffCanOpenProfiles,
     canLinkPlayer: canLinkPlayer,
+    sessionLoc: sessionLoc,
     label: label,
     open: open,
     backToSession: backToSession,
-    decorateProfileBack: decorateProfileBack
+    decorateProfileBack: decorateProfileBack,
+    clearReturn: clearReturn,
+    syncReturnTarget: syncReturnTarget
   };
   root.RosterProfile = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -161,6 +199,24 @@
       decorateProfileBack();
     };
     window.renderTClientProfile = renderTClientProfile;
+  }
+
+  if (typeof render === 'function') {
+    var origRender = render;
+    render = function () {
+      syncReturnTarget();
+      return origRender.apply(this, arguments);
+    };
+    window.render = render;
+  }
+
+  if (typeof openTClient === 'function') {
+    var origOpenTClient = openTClient;
+    openTClient = async function (id) {
+      if (String(id) !== String(root.__rpClientId || '')) clearReturn();
+      return origOpenTClient.apply(this, arguments);
+    };
+    window.openTClient = openTClient;
   }
 
   if (!document.getElementById('rpStyles')) {
