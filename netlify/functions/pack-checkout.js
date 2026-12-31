@@ -70,6 +70,8 @@
 //   on + credit_only = false       → the fee is added here: amount = base + fee, order.surcharge.amount = fee.
 // Drop-in is told methods: ['card'] (response field `methods`), so ACH / other methods activated later never appear.
 const SUR = require('../lib/surcharge');
+const { intentOutcome, canReuseIntent } = require('../lib/payment-status');
+const { fulfillSucceededIntent } = require('../lib/payment-fulfill');
 const json = (status, body) => ({ statusCode: status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const awBase = env => (String(env.AIRWALLEX_ENV || 'demo').toLowerCase() === 'prod' ? 'https://api.airwallex.com' : 'https://api-demo.airwallex.com');
 let tokenCache = null;   // { token, exp, key }
@@ -149,6 +151,54 @@ async function cardDue(env, svc, table, orderId) {
 async function releaseCredit(env, svc, table, orderId) {
   await sbRpc(env, svc, 'Bearer ' + svc, 'rb_release_credit', { p_table: table, p_order: orderId }).catch(() => null);
 }
+async function sbGet(env, key, auth, path) {
+  const r = await fetch(env.SUPABASE_URL + path, { headers: { apikey: key, Authorization: auth } });
+  const j = await r.json().catch(() => null);
+  return { ok: r.ok, status: r.status, data: j };
+}
+// Preview / pre-SQL: find the family's unpaid pack order from the last 30 minutes so a double-tap
+// does not open a second Airwallex intent. After payment-failsafe.sql, create_pack_order does the same under a lock.
+async function findOpenPackOrder(env, anon, auth, player, product, shared, code) {
+  const since = new Date(Date.now() - 30 * 60e3).toISOString();
+  const got = await sbGet(env, anon, auth, '/rest/v1/pack_orders?client_id=eq.' + encodeURIComponent(player)
+    + '&product_id=eq.' + encodeURIComponent(product) + '&status=eq.pending&offer_id=is.null&created_at=gte.' + encodeURIComponent(since)
+    + '&order=created_at.desc&limit=5&select=id,amount,provider_ref,shared,discount_code,created_at');
+  const rows = Array.isArray(got.data) ? got.data : [];
+  const wantShared = shared === undefined || shared === null ? null : !!shared;
+  const wantCode = code ? String(code).trim().toUpperCase() : '';
+  return rows.find(o => (wantShared === null || !!o.shared === wantShared)
+    && String(o.discount_code || '').toUpperCase() === wantCode) || null;
+}
+async function loadOwnedOrder(env, anon, auth, table, orderId) {
+  const got = await sbGet(env, anon, auth, '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(orderId)
+    + '&select=id,status,provider_ref,client_id,amount');
+  const row = Array.isArray(got.data) ? got.data[0] : null;
+  return row && row.id ? row : null;
+}
+async function confirmPayment(env, svc, anon, auth, input) {
+  const orderId = String(input.order_id || '');
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json(400, { error: 'Bad order', paid: false, booked: false });
+  const table = input.order_table === 'portal' || input.order_kind ? 'portal_orders' : 'pack_orders';
+  const row = await loadOwnedOrder(env, anon, auth, table, orderId);
+  if (!row) return json(404, { error: 'Order not found', paid: false, booked: false, code: 'no_order' });
+  if (row.status === 'paid') return json(200, { ok: true, paid: true, booked: false, status: 'paid', order_id: orderId, outcome: 'paid' });
+  if (!row.provider_ref) return json(200, { ok: false, paid: false, booked: false, status: row.status, order_id: orderId, outcome: 'unpaid',
+    error: 'The payment did not go through. You are not booked.' });
+  let pi;
+  try { pi = await aw(env, '/api/v1/pa/payment_intents/' + encodeURIComponent(row.provider_ref)); }
+  catch (e) { return json(502, { error: 'Could not confirm the payment yet. You are not booked.', paid: false, booked: false, code: 'confirm_unavailable' }); }
+  const outcome = intentOutcome(pi && pi.status);
+  if (outcome !== 'paid') {
+    return json(200, { ok: false, paid: false, booked: false, status: row.status, order_id: orderId, outcome,
+      intent_status: pi && pi.status || null,
+      error: outcome === 'processing'
+        ? 'The payment is still processing. You are not booked yet.'
+        : 'The payment did not go through. You are not booked.' });
+  }
+  const fulfilled = await fulfillSucceededIntent(env, svc, pi, { order_id: orderId, intent_id: row.provider_ref });
+  if (!fulfilled.ok) return json(502, { error: 'Payment succeeded but credits are still being added. Refresh in a moment.', paid: true, booked: false, code: fulfilled.code, order_id: orderId });
+  return json(200, { ok: true, paid: true, booked: false, status: 'paid', order_id: orderId, outcome: 'paid', result: fulfilled.out || null });
+}
 const CONSENT = { next_triggered_by: 'merchant', merchant_trigger_reason: 'scheduled' };
 // Saved cards: Billing-tab saves register a customer-initiated (CIT) consent. Staff charging a saved card later needs a
 // merchant-initiated consent and its own customer wording — a future step; payment_methods.next_triggered_by records which one we hold.
@@ -185,6 +235,10 @@ exports.handler = async (event) => {
 
   let input;
   try { input = JSON.parse(event.body || '{}'); } catch (e) { return json(400, { error: 'Bad JSON' }); }
+
+  // Confirm a checkout with Airwallex before the page treats the payment as done. Never books a session.
+  if (input.action === 'confirm_payment') return confirmPayment(env, svc, anon, auth, input);
+
   const { product_id, player_id, shared, after } = input;
   const rawCode = typeof input.code === 'string' ? input.code.trim().slice(0, 40) : '';   // discount code (packs only); the database normalises + validates it
   const uuid = /^[0-9a-f-]{36}$/i;
@@ -340,15 +394,25 @@ exports.handler = async (event) => {
     if (r.status === 401 || r.status === 403 || (order && order.code === '42501')) return json(r.status === 401 ? 401 : 403, { error: 'This offer belongs to a different account. Sign in with the email it was sent to.', code: 'not_yours' });
     if (!r.ok || !order || !order.ok) return json(400, { error: (order && (order.message || order.error)) || 'Could not start this offer', code: order && order.code });
   } else {
-    r = await fetch(env.SUPABASE_URL + '/rest/v1/rpc/create_pack_order', {
-      method: 'POST',
-      headers: { apikey: anon, Authorization: auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ p_product: product_id, p_player: player_id, p_shared: shared === undefined || shared === null ? null : !!shared },   // null → family-shared default
-                                         rawCode ? { p_code: rawCode } : {}))   // p_code only when a code was typed: without one the request is today's
-    });
-    order = await r.json().catch(() => null);
-    if (rawCode && !r.ok && order && order.code === 'PGRST202') return json(400, { error: 'Discount codes aren’t available yet.', code: 'discounts_off' });   // SQL not applied yet
-    if (!r.ok || !order || !order.ok) return json(r.status === 401 ? 401 : 400, { error: (order && (order.message || order.error)) || 'Could not create order', ...(order && order.code ? { code: order.code } : {}) });
+    const open = await findOpenPackOrder(env, anon, auth, player_id, product_id, shared, rawCode);
+    if (open && open.id) {
+      const pr = await sbGet(env, svc, 'Bearer ' + svc, '/rest/v1/products?id=eq.' + encodeURIComponent(product_id) + '&select=id,name,sessions,price,recurring,family_shareable');
+      const prod = Array.isArray(pr.data) ? pr.data[0] : null;
+      const root = await sbRpc(env, anon, auth, 'rb_family_root', { p_client: player_id }).catch(() => ({ ok: false }));
+      order = { ok: true, order_id: open.id, amount: open.amount, name: (prod && prod.name) || 'Pack', sessions: prod && prod.sessions,
+                shared: open.shared, recurring: !!(prod && prod.recurring), family_root: (root.ok && root.data) || player_id,
+                reused: true, provider_ref: open.provider_ref, discount_code: open.discount_code || null };
+    } else {
+      r = await fetch(env.SUPABASE_URL + '/rest/v1/rpc/create_pack_order', {
+        method: 'POST',
+        headers: { apikey: anon, Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ p_product: product_id, p_player: player_id, p_shared: shared === undefined || shared === null ? null : !!shared },   // null → family-shared default
+                                           rawCode ? { p_code: rawCode } : {}))   // p_code only when a code was typed: without one the request is today's
+      });
+      order = await r.json().catch(() => null);
+      if (rawCode && !r.ok && order && order.code === 'PGRST202') return json(400, { error: 'Discount codes aren’t available yet.', code: 'discounts_off' });   // SQL not applied yet
+      if (!r.ok || !order || !order.ok) return json(r.status === 401 ? 401 : 400, { error: (order && (order.message || order.error)) || 'Could not create order', ...(order && order.code ? { code: order.code } : {}) });
+    }
   }
   // Discount-code result. Offers never carry a code (the staff price is fixed), so an offer order is never a 'discount code' order here
   // even though rb_offer_start_order also returns discount/list_amount for display.
@@ -387,13 +451,22 @@ exports.handler = async (event) => {
   }
   const oneTimeCust = !!(customer && !order.recurring);
   const afterQ = after && /^[\w-]+\|\d{4}-\d{2}-\d{2}\|[0-9a-f-]{36}$/i.test(after) ? '&rb_after=' + encodeURIComponent(after) : '';
-  let pi;
+  let pi = null;
+  if (order.reused && order.provider_ref) {
+    try {
+      const old = await aw(env, '/api/v1/pa/payment_intents/' + encodeURIComponent(order.provider_ref));
+      if (old && old.status === 'SUCCEEDED') return json(409, { error: 'This was already paid — refresh in a moment.', code: 'already_paid', order_id: order.order_id, paid: true, booked: false });
+      if (old && old.client_secret && canReuseIntent(old.status) && sameCharge(old, amount, feeP) && (old.customer_id || null) === (customer || null)) pi = old;
+    } catch (e) { /* fall through: new intent for the same order */ }
+  }
   try {
+    if (pi) { /* reused payable intent */ }
+    else {
     const token = await awToken(env);
     const res = await fetch(awBase(env) + '/api/v1/pa/payment_intents/create', {
       method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        request_id: 'rb_pack_' + order.order_id + feeP.rid + (oneTimeCust ? '_cu' : ''),
+        request_id: 'rb_pack_' + order.order_id + (order.reused ? '_' + Date.now() : '') + feeP.rid + (oneTimeCust ? '_cu' : ''),
         amount: feeP.charge, currency,
         ...feeP.order,
         merchant_order_id: order.order_id,
@@ -407,13 +480,14 @@ exports.handler = async (event) => {
       }) });
     pi = await res.json().catch(() => ({}));
     if (!res.ok || !pi.id || !pi.client_secret) throw new Error((pi && pi.message) || 'Airwallex error ' + res.status);
+    }
   } catch (e) {
     if (creditP > 0) await releaseCredit(env, svc, 'pack_orders', order.order_id);   // B2(c): no intent → the credit goes back
     return json(502, { error: String(e.message || e) });
   }
 
   // 3) Remember the intent on the order (service role; clients can't write pack_orders)
-  await fetch(env.SUPABASE_URL + '/rest/v1/pack_orders?id=eq.' + order.order_id, {
+  if (pi.id !== order.provider_ref) await fetch(env.SUPABASE_URL + '/rest/v1/pack_orders?id=eq.' + order.order_id + '&status=eq.pending', {
     method: 'PATCH',
     headers: { apikey: svc, Authorization: 'Bearer ' + svc, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify({ provider: 'airwallex', provider_ref: pi.id })

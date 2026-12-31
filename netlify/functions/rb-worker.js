@@ -75,6 +75,8 @@ const MAX_ATTEMPTS = 5, BATCH = 25;
 // not apply to MIT, the renewal succeeds at the base with surcharge 0 — never fail, never invent a fee.
 // all-cards (credit_only=false): the worker still adds order.surcharge.amount and charges the total itself.
 const SUR = require('../lib/surcharge');
+const { intentOutcome } = require('../lib/payment-status');
+const { fulfillSucceededIntent } = require('../lib/payment-fulfill');
 const { claimRegionCheck, claimLogHold } = require('./_claim-mail');
 const { pilotHit } = require('../lib/email-pilot');   // KC email pilot (staged Dec 7 2026)
 
@@ -371,10 +373,62 @@ async function renewals(env) {
   return res;
 }
 
+// Abandoned checkouts: after 2 hours, re-read Airwallex. SUCCEEDED still grants credits.
+// Anything still unpaid has its intent cancelled first, then the order is marked cancelled.
+// Never books a session. A missing Airwallex key leaves the rows pending.
+async function settlePendingOrders(env) {
+  const out = { checked: 0, fulfilled: 0, cancelled: 0, left: 0, errors: 0 };
+  if (!env.AIRWALLEX_CLIENT_ID || !env.AIRWALLEX_API_KEY) { out.note = 'Airwallex env missing'; return out; }
+  const cutoff = new Date(Date.now() - 2 * 3600e3).toISOString();
+  const svc = svcKey(env);
+  for (const table of ['pack_orders', 'portal_orders']) {
+    const r = await sbFetch(env, '/rest/v1/' + table + '?status=eq.pending&created_at=lt.' + encodeURIComponent(cutoff)
+      + '&select=id,provider_ref,status&order=created_at.asc&limit=25');
+    const rows = r.ok ? ((await r.json().catch(() => [])) || []) : [];
+    for (const row of rows) {
+      out.checked++;
+      try {
+        if (!row.provider_ref) {
+          await sbFetch(env, '/rest/v1/' + table + '?id=eq.' + row.id + '&status=eq.pending', {
+            method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+          out.cancelled++; continue;
+        }
+        const g = await aw(env, '/api/v1/pa/payment_intents/' + encodeURIComponent(row.provider_ref));
+        if (!g.ok) { out.errors++; continue; }
+        const outcome = intentOutcome(g.j && g.j.status);
+        if (outcome === 'paid') {
+          const f = await fulfillSucceededIntent(env, svc, g.j, { order_id: row.id, intent_id: row.provider_ref });
+          if (f.ok) out.fulfilled++; else out.errors++;
+          continue;
+        }
+        if (outcome === 'processing') { out.left++; continue; }
+        if (String(g.j.status || '').toUpperCase() !== 'CANCELLED') {
+          const c = await aw(env, '/api/v1/pa/payment_intents/' + encodeURIComponent(row.provider_ref) + '/cancel', {
+            request_id: ('rb_cxl_' + row.id).slice(0, 64), cancellation_reason: 'abandoned checkout' });
+          if (!c.ok) {
+            const again = await aw(env, '/api/v1/pa/payment_intents/' + encodeURIComponent(row.provider_ref));
+            if (again.ok && intentOutcome(again.j && again.j.status) === 'paid') {
+              const f = await fulfillSucceededIntent(env, svc, again.j, { order_id: row.id, intent_id: row.provider_ref });
+              if (f.ok) out.fulfilled++; else out.errors++;
+              continue;
+            }
+            if (!(again.ok && String(again.j.status || '').toUpperCase() === 'CANCELLED')) { out.errors++; continue; }
+          }
+        }
+        await sbFetch(env, '/rest/v1/' + table + '?id=eq.' + row.id + '&status=eq.pending', {
+          method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'cancelled' }) });
+        out.cancelled++;
+      } catch (e) { out.errors++; }
+    }
+  }
+  return out;
+}
+
 async function run(env) {
-  const out = { expired: null, waitlist: null, renewals: null, sent: 0, skipped: 0, failed: 0, queued: 0, provider: provider(env) };
+  const out = { expired: null, waitlist: null, renewals: null, pending_orders: null, sent: 0, skipped: 0, failed: 0, queued: 0, provider: provider(env) };
   out.expired = await rpc(env, 'rb_expire_credits');
   out.waitlist = await rpc(env, 'rb_process_waitlist');
+  try { out.pending_orders = await settlePendingOrders(env); } catch (e) { out.pending_orders = { error: String(e.message || e) }; }
   try { out.renewals = await renewals(env); } catch (e) { out.renewals = { error: String(e.message || e) }; }
   try { out.review_requests = await rpc(env, 'rb_rr_enqueue'); } catch (e) { out.review_requests = { error: String(e.message || e) }; }
   if (!out.provider) {
@@ -449,3 +503,5 @@ exports._routeReceipt = routeReceipt;
 exports._emailGate = emailGate;
 exports._recipientGate = recipientGate;
 exports._reset = () => { awTok = null; };
+exports._settlePendingOrders = settlePendingOrders;
+exports._intentOutcome = intentOutcome;

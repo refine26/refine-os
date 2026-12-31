@@ -2,7 +2,7 @@
   "name": "refine-os",
   "version": "1.0.0",
   "scripts": {
-    "test": "node tests/send-email-privacy.test.js && node tests/broadcast-email.test.js && node tests/staff-fixes.test.js && node tests/sd-booking-window.test.js && node tests/owner-schedule.test.js && node tests/staff-private-book.test.js && node tests/roster-profile.test.js && node tests/player-age.test.js"
+    "test": "node tests/send-email-privacy.test.js && node tests/broadcast-email.test.js && node tests/staff-fixes.test.js && node tests/sd-booking-window.test.js && node tests/owner-schedule.test.js && node tests/staff-private-book.test.js && node tests/roster-profile.test.js && node tests/player-age.test.js && node tests/payment-failsafe.test.js"
   },
   "dependencies": {
     "web-push": "^3.6.7"
