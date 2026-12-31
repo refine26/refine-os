@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Player age preview</title>
+<link rel="stylesheet" href="../public/coach-app.css">
+<style>
+:root{--blue:#2e7dff;--blue-d:#1e63e6;--ink:#101522;--ink-2:#5b6472;--ink-3:#8b94a3;--line:#e7eaf0;--bg:#f6f8fb;--card:#fff;--radius:12px}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.card-h{padding:12px 14px;border-bottom:1px solid var(--line);font-weight:700}
+.card-b{padding:12px 14px}
+.pf-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.avatar{width:52px;height:52px;border-radius:50%;background:#1a1f2b;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.muted{color:var(--ink-3);font-size:13px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#eef2fe;color:#1e63e6;font-size:11px;font-weight:700}
+.info-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #eef1f6}
+.sd-age{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#eef4ff;color:#1e3a8a}
+.sd-age strong{font-size:20px;line-height:1}
+.sd-age span{font-size:12px;color:#3b4d73}
+.sd-parent{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#f6f8fb;border:1px solid #e7eaf0}
+.sd-parent strong{font-size:12px;color:#5b6472}
+.rp-name{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfe0ff;background:#eef4ff;color:#1e3a8a;border-radius:999px;padding:4px 10px;font-weight:700}
+h1{margin:0;font-size:22px}
+h2{margin:18px 0 10px;font-size:16px}
+</style>
+</head>
+<body>
+  <div class="hint muted" style="margin-bottom:10px">Fictional sample profiles for preview only. No live client records.</div>
+
+  <h2>San Diego</h2>
+  <div class="pf-head">
+    <div class="avatar">AR</div>
+    <div>
+      <h1>Avery Rivera</h1>
+      <div class="muted"><span class="pill">Prospect</span> • San Diego - Refine SD</div>
+      <div id="sdAgeMount"></div>
+    </div>
+  </div>
+  <div class="card"><div class="card-h">Coach client sheet</div><div class="card-b">
+    <div class="ca-sh-h"><span class="ca-av lg">AR</span><div><b>Avery Rivera</b><span class="pill">Prospect</span><div class="ca-age" id="sdCoachAge"></div><small>San Diego</small></div></div>
+  </div></div>
+
+  <h2>Kansas City</h2>
+  <div class="pf-head">
+    <div class="avatar">MB</div>
+    <div>
+      <h1>Morgan Blake</h1>
+      <div class="muted"><span class="pill">Prospect</span> • Lenexa - Refine KC</div>
+      <div id="kcAgeMount"></div>
+      <div class="sd-parent" id="kcParent"></div>
+    </div>
+  </div>
+  <div class="card"><div class="card-h">Coach client sheet</div><div class="card-b">
+    <div class="ca-sh-h"><span class="ca-av lg">MB</span><div><b>Morgan Blake</b><span class="pill">Prospect</span><div class="ca-age" id="kcCoachAge"></div><small>Lenexa</small></div></div>
+  </div></div>
+
+  <h2>Session roster</h2>
+  <div class="card"><div class="card-h">U12 Technical · Lenexa</div><div class="card-b" id="rosterMount"></div></div>
+
+  <script src="../public/roster-profile.js"></script>
+  <script src="../public/player-age.js"></script>
+  <script>
+    var sd = { first_name: 'Avery', last_name: 'Rivera', location: 'San Diego - Refine SD', dob: 'Jul 15, 2014' };
+    var kc = { first_name: 'Riley', last_name: 'Hale', location: 'Lenexa - Refine KC', dob: 'Jul 15, 2014', parent_first_name: 'Jordan', parent_last_name: 'Hale', parent_phone: '913-555-0148', email: 'jordan.hale.sample@example.com' };
+    document.getElementById('sdAgeMount').innerHTML = PlayerAge.staffAgeHTML(sd);
+    document.getElementById('sdCoachAge').textContent = PlayerAge.coachAgeText(sd);
+    document.getElementById('kcAgeMount').innerHTML = PlayerAge.staffAgeHTML(kc);
+    document.getElementById('kcCoachAge').textContent = PlayerAge.coachAgeText(kc);
+    document.querySelector('#kcCoachAge').parentNode.querySelector('b').textContent = 'Riley Hale';
+    document.querySelectorAll('h1')[1].textContent = 'Riley Hale';
+    document.getElementById('kcParent').innerHTML = '<strong>Parent / point of contact</strong><span>Jordan Hale · 913-555-0148 · jordan.hale.sample@example.com</span>';
+    document.getElementById('rosterMount').innerHTML =
+      '<div class="info-row"><span>' + RosterProfile.label('sample-riley', 'Riley Hale', 'Lenexa - Refine KC', {kind:'class'}) + '</span></div>' +
+      '<div class="info-row"><span>' + RosterProfile.label('sample-avery', 'Avery Rivera', 'San Diego - Refine SD', {kind:'class'}) + '</span></div>';
+  </script>
+</body>
+</html>
