@@ -23,8 +23,9 @@ async function openAgendaRoster(page) {
   page.on('pageerror', (e) => errors.push(String(e)));
 
   await openAgendaRoster(page);
-  const agendaNames = await page.locator('#dbRoster .rp-name').allTextContents();
+  const agendaNames = await page.locator('#dbRoster .rp-name .rp-label').allTextContents();
   assert.deepStrictEqual(agendaNames, ['Jordan Hale', 'Maya Chen', 'Noah Patel']);
+  assert.ok(await page.locator('#dbRoster .rp-name .rp-chev').count() >= 3);
   assert.ok(await page.locator('#dbRoster button:has-text("Cancel")').count() >= 3);
 
   await page.locator('#dbRoster .rp-name', { hasText: 'Jordan Hale' }).click();
@@ -33,7 +34,11 @@ async function openAgendaRoster(page) {
   await page.locator('text=(619) 555-0148').first().waitFor();
   const back = page.locator('#app .link', { hasText: 'Back to session' });
   await back.waitFor();
+  await page.locator('#rpClose').waitFor();
   await back.click();
+  await page.locator('#dbRoster .rp-name', { hasText: 'Jordan Hale' }).waitFor({ timeout: 10000 });
+  await page.locator('#dbRoster .rp-name', { hasText: 'Jordan Hale' }).click();
+  await page.locator('#rpClose').click();
   await page.locator('#dbRoster .rp-name', { hasText: 'Jordan Hale' }).waitFor({ timeout: 10000 });
 
   await page.locator('#dbRoster .rp-name', { hasText: 'Maya Chen' }).click();

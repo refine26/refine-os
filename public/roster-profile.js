@@ -75,8 +75,11 @@
     var text = escapeHtml(name || '');
     if (!canLinkPlayer({ clientId: clientId, loc: loc })) return text;
     var key = stashReturn(ret || null);
-    return '<button type="button" class="rp-name" onclick="event.stopPropagation();RosterProfile.open(\'' +
-      encode(clientId) + '\',\'' + encode(key) + '\')">' + text + '</button>';
+    return '<button type="button" class="rp-name" aria-label="Open profile for ' + text + '" onclick="event.stopPropagation();RosterProfile.open(\'' +
+      encode(clientId) + '\',\'' + encode(key) + '\')">' +
+      '<span class="rp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none"><circle cx="12" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 18.2c1.4-2.6 3.6-3.9 6.5-3.9s5.1 1.3 6.5 3.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>' +
+      '<span class="rp-label">' + text + '</span>' +
+      '<span class="rp-chev" aria-hidden="true">›</span></button>';
   }
 
   function parseReturn(raw) {
@@ -173,6 +176,12 @@
     if (!link) return;
     link.textContent = '← Back to session';
     link.setAttribute('onclick', 'RosterProfile.backToSession()');
+    var bar = link.parentNode;
+    if (bar && !document.getElementById('rpClose')) {
+      bar.classList.add('rp-profile-bar');
+      bar.insertAdjacentHTML('beforeend',
+        '<button type="button" class="rp-close" id="rpClose" aria-label="Close player profile" onclick="RosterProfile.backToSession()">×</button>');
+    }
   }
 
   var api = {
@@ -223,10 +232,18 @@
     var css = document.createElement('style');
     css.id = 'rpStyles';
     css.textContent = [
-      '.rp-name{appearance:none;border:0;background:transparent;padding:6px 0;margin:0;color:var(--blue-d,#1e63e6);font:inherit;font-weight:700;text-align:left;cursor:pointer;min-height:44px;line-height:1.3}',
-      '.rp-name:hover,.rp-name:focus{text-decoration:underline}',
-      '.info-row .k .rp-name,.kr-ci-nm .rp-name{display:inline}',
-      '@media(max-width:720px){.rp-name{min-height:44px;padding:8px 0}}'
+      '.rp-name{appearance:none;display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid #d5e2fb;background:#f4f8ff;color:var(--blue-d,#1e63e6);border-radius:999px;padding:6px 10px 6px 8px;margin:2px 0;font:inherit;font-weight:700;text-align:left;cursor:pointer;min-height:44px;line-height:1.2;box-shadow:0 1px 0 rgba(30,99,230,.04)}',
+      '.rp-name:hover,.rp-name:focus-visible{background:#e7f0ff;border-color:#9dbcf5;outline:none}',
+      '.rp-name:active{background:#dce9ff;border-color:#7aa3ef;transform:translateY(1px)}',
+      '.rp-ico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#fff;color:var(--blue-d,#1e63e6);flex:0 0 auto}',
+      '.rp-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.rp-chev{flex:0 0 auto;font-size:18px;line-height:1;color:#5b8def;font-weight:700}',
+      '.info-row .k .rp-name,.kr-ci-nm .rp-name,.modal-h .rp-name{display:inline-flex}',
+      '.rp-profile-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}',
+      '.rp-close{flex:0 0 auto;width:44px;height:44px;border:1px solid var(--line,#e7eaf0);border-radius:12px;background:#fff;color:var(--ink,#101522);font-size:26px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}',
+      '.rp-close:hover,.rp-close:focus-visible{background:#f4f8ff;border-color:#9dbcf5;outline:none}',
+      '.rp-close:active{background:#e7f0ff}',
+      '@media(max-width:720px){.rp-name{min-height:44px;padding:8px 12px 8px 8px}.rp-close{width:48px;height:48px;font-size:28px}}'
     ].join('');
     document.head.appendChild(css);
   }

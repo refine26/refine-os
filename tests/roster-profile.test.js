@@ -28,6 +28,8 @@ assert.strictEqual(RP.sessionLoc({ location: 'San Diego - Refine SD' }), 'San Di
 
 const html = RP.label('c-jordan', 'Jordan Hale', 'San Diego - Refine SD', { kind: 'class', id: 'dbc1', date: '2026-12-31' });
 assert.ok(html.includes('rp-name'));
+assert.ok(html.includes('rp-ico'));
+assert.ok(html.includes('rp-chev'));
 assert.ok(html.includes("RosterProfile.open('c-jordan'"));
 assert.ok(html.includes('Jordan Hale'));
 assert.ok(!html.includes("RosterProfile.open('Jordan"));
@@ -45,7 +47,8 @@ const ops = fs.readFileSync(path.join(__dirname, '..', 'public/staff-ops.js'), '
 const owner = fs.readFileSync(path.join(__dirname, '..', 'public/owner-schedule.js'), 'utf8');
 const clientHtml = fs.readFileSync(path.join(__dirname, '..', 'public/client.html'), 'utf8');
 
-assert.ok(app.includes('roster-profile.js?v=rp1'));
+assert.ok(app.includes('roster-profile.js?v=rp2'));
+assert.ok(fs.readFileSync(path.join(__dirname, '..', 'public/roster-profile.js'), 'utf8').includes('rp-close'));
 assert.ok(app.includes('staff-ops.js?v=kr1630-6'));
 assert.ok(app.includes('rosterPlayerLabel(b.client_id,b.client_name'));
 assert.ok(app.includes("rosterPlayerLabel(a.client_id,a.client_name,a.location||''"));
