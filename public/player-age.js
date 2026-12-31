@@ -183,7 +183,7 @@
         '<option value="self">I am the player</option>' +
         '<option value="child">I am a parent / guardian</option>' +
       '</select>' +
-      '<div id="lg_child_names" hidden style="display:flex;gap:8px;margin-top:10px">' +
+      '<div id="lg_child_names" hidden style="display:none;gap:8px;margin-top:10px">' +
         '<div class="field" style="flex:1;margin:0"><label for="lg_pfirst">Player first name</label><input type="text" id="lg_pfirst" autocomplete="off"></div>' +
         '<div class="field" style="flex:1;margin:0"><label for="lg_plast">Player last name</label><input type="text" id="lg_plast" autocomplete="off"></div>' +
       '</div>' +
@@ -201,7 +201,7 @@
     box.hidden = !on;
     var child = on && val('lg_who') === 'child';
     var names = $('lg_child_names');
-    if (names) names.hidden = !child;
+    if (names) { names.hidden = !child; names.style.display = child ? 'flex' : 'none'; }
     var dob = $('lg_dob');
     if (dob) dob.required = on;
   }
