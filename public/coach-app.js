@@ -733,11 +733,14 @@
     var c = res[0] || { id: cid, first_name: r ? r.name : 'Client' }, skillsOk = res[1], hist = res[2], notes = res[3], fb = res[4];
     var b = $id('caSheetB'); if (!b) return;
     var name = tName(c) || (r && r.name) || 'Client';
-    var ageTxt = c.dob && typeof age === 'function' ? age(c.dob) : '';
-    var facts = [c.age_group, ageTxt ? 'Age ' + ageTxt : '', c.position, c.team, locShort(c.location)].filter(Boolean);
+    var ageTxt = (window.PlayerAge && PlayerAge.coachAgeText) ? PlayerAge.coachAgeText(c) : (c.dob && typeof age === 'function' ? ('Age ' + age(c.dob)) : '');
+    var facts = [c.age_group, c.position, c.team, locShort(c.location)].filter(Boolean);
+    var agePill = (window.PlayerAge && ageTxt)
+      ? '<div class="ca-age' + (ageTxt === 'Age not on file' ? ' missing' : '') + '">' + esc(ageTxt) + '</div>' : '';
     b.innerHTML = '<div class="ca-sh-h"><span class="ca-av lg" aria-hidden="true">' + esc(initials(name).toUpperCase()) + '</span><div><b>' + esc(name) + '</b>' +
       (c.client_type ? '<span class="pill ' + (typeof pillClass === 'function' ? pillClass(c.client_type) : '') + '">' + esc(c.client_type) + '</span>' : '') +
-      '<small>' + esc(facts.join(' · ')) + '</small></div><button type="button" class="ca-x" data-ca="sheetclose" aria-label="Close">×</button></div>' +
+      agePill +
+      '<small>' + esc((ageTxt && !agePill ? [ageTxt].concat(facts) : facts).join(' · ')) + '</small></div><button type="button" class="ca-x" data-ca="sheetclose" aria-label="Close">×</button></div>' +
       (c.phone ? '<a class="ca-call" href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, '')) + '">Call ' + esc(c.phone) + '</a>' : '') +
       (sess ? sessionSection(r, sess, skillsOk) : '') +
       '<div class="ca-cap">' + (sess ? 'Private staff note' : 'Quick note') + '</div><div class="ca-cats" role="group" aria-label="Note type">' + CFG.noteCats.map(function (k, i) {
