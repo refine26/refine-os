@@ -110,7 +110,10 @@
   }
 
   function locationForSignup(code) {
-    return code === 'SD' ? SD_LOCATION : '';
+    if (typeof LocationHome !== 'undefined' && LocationHome.locationForSignup) return LocationHome.locationForSignup(code);
+    if (code === 'SD') return SD_LOCATION;
+    if (code === 'KC') return 'Kansas City';
+    return '';
   }
 
   function playerNameFromSignup(d) {
@@ -298,7 +301,7 @@
     var wantLoc = locationForSignup(pending.loc);
     var player = playerNameFromSignup(pending);
     var parent = parentContactFromSignup(pending);
-    if (wantLoc && !isSD(me.location)) patch.location = wantLoc;
+    if (wantLoc && !String(me.location || '').trim()) patch.location = wantLoc;
     if (pending.dob && !parseDob(me.dob)) patch.dob = pending.dob;
     // New sign-ups: the player name is the account name staff, rosters, and bookings use.
     if (player.first) patch.first_name = player.first;
