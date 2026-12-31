@@ -150,7 +150,7 @@ function testComposerAndSendPaths() {
   assert.ok(ops.includes('KR.bcSend=async function(){') && ops.includes('html:c.html,text:c.text'), 'live broadcast must send branded html + text');
   assert.ok(ops.includes('KR.bcTest=async function(){') && ops.includes('html:c.html,text:c.text,test:true'), 'test send must use the same branded html + text');
   assert.ok(page.includes('broadcast-email.js?v=kr1630-5'));
-  assert.ok(page.includes('staff-ops.js?v=kr1630-5'));
+  assert.ok(page.includes('staff-ops.js?v=kr1630-6'));
   const sendIdx = ops.indexOf('KR.bcSend=async function()');
   const testIdx = ops.indexOf('KR.bcTest=async function()');
   assert.ok(sendIdx > 0 && testIdx > sendIdx);
