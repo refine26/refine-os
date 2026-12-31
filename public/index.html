@@ -1605,7 +1605,15 @@ function openClientModal(id){
   </div></div>`;
   document.body.insertAdjacentHTML("beforeend",html);
 }
-function closeModal(){const m=$("#modalBg");if(m)m.remove();}
+function closeModal(){
+  const pending=(typeof RB!=='undefined'&&RB&&RB.awPending&&!RB.awPending.paid&&!RB.awSilentClose)?RB.awPending:null;
+  const m=$("#modalBg");if(m)m.remove();
+  if(pending){
+    try{rbClearAwListeners();}catch(e){}
+    RB.checkoutBusy=false;
+    if(pending.purchase){try{rbToast('⚠️','Payment not completed','The payment did not go through, and you are not booked.');}catch(e){}}
+  }
+}
 function saveClient(){
   const g=k=>{const el=$("#m_"+k);return el?el.value.trim():"";};
   const first=g("first"),last=g("last");
@@ -3764,6 +3772,7 @@ function cliveDropInProduct(ev){
 // Pay-then-book: same pack-checkout path as the Store (server sets the price; Airwallex webhook grants the credit;
 // rbAwaitOrder then opens the book sheet). Never charges via create-payment-intent or writes passes/bookings here.
 async function cliveBuyAndBook(pkgId,evid,date){
+  if(RB.checkoutBusy)return;
   const ev=findEvent(evid,date);
   let productId=pkgId;
   if(pkgId==='drop'){
@@ -9617,33 +9626,38 @@ function cliveOffersCard(list){
 }
 // Pay → the SAME checkout the Store uses (pack-checkout), but with offer_id: the server prices it from the offer, never from the browser.
 async function cliveOfferPay(id){
-  if(RB.offerBusy)return;
-  const o=(CLIVE_OFFERS_LAST||[]).find(x=>String(x.id)===String(id));if(!o)return;
+  if(RB.offerBusy||RB.checkoutBusy)return;
+  RB.checkoutBusy=true;
+  const o=(CLIVE_OFFERS_LAST||[]).find(x=>String(x.id)===String(id));if(!o){RB.checkoutBusy=false;return;}
   RB.offerBusy=true;
   try{
     let data;
     try{
       const res=await rbFnPost({offer_id:o.id,player_id:o.client_id,return_url:location.origin+location.pathname+'#client'});   // sends the user's token
       data=res.data||{};
-      if(res.ok&&data.fulfilled){closeModal();rbToast('🎟️','Paid with account credit','Your credits were added.');await cliveOfferAfterPay(data.order_id);return;}
+      if(res.ok&&data.fulfilled){RB.checkoutBusy=false;closeModal();rbToast('🎟️','Paid with account credit','Your credits were added.');await cliveOfferAfterPay(data.order_id);return;}
       if(!res.ok||!data.client_secret){
         if(/^offer_|^no_offer$/.test(String(data.code||''))){await cliveOffersRefresh();try{closeModal();renderClient();}catch(e){}}   // paid / canceled / expired: the card goes away
         throw new Error(data.code==='not_configured'?'Online checkout isn’t available right now.':(data.error||'Checkout unavailable'));
       }
-    }catch(e){rbToast('⚠️','Couldn’t start checkout',String(e.message||e));return;}
+    }catch(e){RB.checkoutBusy=false;rbToast('⚠️','Couldn’t start checkout',String(e.message||e));return;}
+    RB.awSilentClose=true;
     rbSheet('Pay for '+(o.name||'package'),money(data.amount||o.final_price)+(o.player_first?' · for '+esc(o.player_first):''),
       `<span class="aw-badge">🔒 Airwallex${data.env==='prod'?'':' · Test mode'}</span>${rbFeeBlock(data)}<div id="awDropin" style="min-height:220px;margin-top:10px"></div><div class="hint" id="awStatus" style="margin-top:8px">Loading secure payment…</div>`,'');
-    await rbMountDropIn(data,()=>{closeModal();cliveOfferAfterPay(data.order_id);});
+    RB.awSilentClose=false;
+    await rbMountDropIn(data,()=>{if(RB.awPending)RB.awPending.paid=true;RB.awSilentClose=true;closeModal();RB.awSilentClose=false;RB.checkoutBusy=false;cliveOfferAfterPay(data.order_id);});
   }finally{RB.offerBusy=false;}
 }
 // payment done → wait for the webhook (fulfill_pack_order also marks the offer paid, in the same transaction), then redraw whatever tab is open
 async function cliveOfferAfterPay(orderId){
+  const conf=await rbConfirmPaid(orderId,'pack');
+  if(conf&&conf.paid!==true&&conf.outcome!=='processing'){rbToast('⚠️','Payment not completed',(conf&&conf.error)||'The payment did not go through. You are not booked.');return;}
   rbToast('⏳','Payment received','Adding your credits…');let paid=false;
   for(let i=0;i<12&&orderId;i++){
     try{const {data}=await sb.from('pack_orders').select('status').eq('id',orderId).maybeSingle();if(data&&data.status==='paid'){paid=true;break;}}catch(e){}
     await new Promise(r=>setTimeout(r,(typeof RB_CFG!=='undefined'&&RB_CFG.pollMs)||1500));
   }
-  rbToast(paid?'🎟️':'⏳',paid?'Credits added':'Payment processing',paid?'You’re ready to book.':'Your credits will appear in a minute — pull to refresh.');
+  rbToast(paid?'🎟️':'⚠️',paid?'Credits added':'Payment not completed',paid?'You’re ready to book.':'The payment is not confirmed, and you are not booked.');
   rbBust();try{await cliveOffersRefresh();}catch(e){}try{renderClient();}catch(e){}
 }
 // ---- email deep link: #offer=<token> was captured into RB_OFFER_TOKEN (memory) before sign-in and the URL was cleaned to #client ----
@@ -9782,13 +9796,16 @@ function rbDiscBlock(data){
   return `<div class="rb-fee">${h}${f?`<div class="hint" style="margin-top:6px">Refine Soccer adds this surcharge to ${f.credit_only?'credit card payments':'card payments'}, on the price after your discount. It is not more than our cost of accepting cards.${f.credit_only?' No surcharge on debit or prepaid cards. The secure form below shows the exact amount for your card before you pay.':''}</div>`:''}</div>`;
 }
 async function rbBuy(productId, pid) {
+  if (RB.checkoutBusy) return;
   const item = STOREITEMS().find(x => String(x.id) === String(productId)); if (!item) return;
   const shared = state.rbShared === undefined ? !(RB.settings && RB.settings.shared_by_default === false) : !!state.rbShared;   // family holder unless a player was picked
   const mode = rbPayMode(item); const after = RB.after;
+  RB.checkoutBusy = true;
   if (mode === 'test') {
     const r = await rbRpc('test_purchase_pack', { p_product: productId, p_player: pid, p_shared: shared });
-    if (!(r && r.ok)) { rbToast('⚠️', 'Purchase failed', (r && r.message) || ''); return; }
+    if (!(r && r.ok)) { RB.checkoutBusy = false; rbToast('⚠️', 'Purchase failed', (r && r.message) || ''); return; }
     rbToast('🎟️', item.name + ' added', (r.credits || item.sessions) + ' credits · test purchase'); rbBust(); await rbLoad(true);
+    RB.checkoutBusy = false;
     return cliveAfterPurchase(after);
   }
   if (mode === 'airwallex') {
@@ -9802,36 +9819,54 @@ async function rbBuy(productId, pid) {
       data = res.data || {};
       if (res.ok && data.fulfilled) {   // account credit covered it all: nothing to charge
         rbToast('🎟️', item.name + ' added', 'Paid with account credit'); rbBust(); await rbLoad(true);
+        RB.checkoutBusy = false;
         return cliveAfterPurchase(after);
       }
+      if (data.code === 'already_paid') {
+        RB.checkoutBusy = false;
+        return rbAwaitOrder(data.order_id, after && after.evid ? after.evid + '|' + after.iso + '|' + after.pid : (after && after.pv ? after : ''));
+      }
       if (!res.ok || !data.client_secret) throw new Error(data.code === 'not_configured' ? 'Online checkout isn’t available right now.' : (data.error || 'Checkout unavailable'));
-    } catch (e) { rbToast('⚠️', 'Couldn’t start checkout', String(e.message || e)); return; }
+    } catch (e) { RB.checkoutBusy = false; rbToast('⚠️', 'Couldn’t start checkout', String(e.message || e)); return; }
     // 2) same Airwallex drop-in the app already uses (realCheckout), in our sheet
+    RB.awSilentClose = true;
     rbSheet('Pay for ' + item.name, money(data.amount || item.price) + ' · ' + (shared ? 'family credits' : rbFirst((RB.data && RB.data.fam.find(f => f.id === pid)) || CLIVE) + '’s credits'),
       `<span class="aw-badge">🔒 Airwallex${data.env === 'prod' ? '' : ' · Test mode'}</span>${cliveCodeBox('sheet', productId, pid)}${rbDiscBlock(data)}${data.save_card ? `${rbMemNote(data,item)}` : ''}<div id="awDropin" style="min-height:220px;margin-top:10px"></div><div class="hint" id="awStatus" style="margin-top:8px">Loading secure payment…</div>`, '');
-    await rbMountDropIn(data, () => { closeModal(); rbAwaitOrder(data.order_id, after && after.evid ? after.evid + '|' + after.iso + '|' + after.pid : (after && after.pv ? after : '')); });
+    RB.awSilentClose = false;
+    await rbMountDropIn(data, () => { if (RB.awPending) RB.awPending.paid = true; RB.awSilentClose = true; closeModal(); RB.awSilentClose = false; RB.checkoutBusy = false; rbAwaitOrder(data.order_id, after && after.evid ? after.evid + '|' + after.iso + '|' + after.pid : (after && after.pv ? after : '')); });
     return;
   }
   // 'legacy' mode: no client-side charge-then-insert any more
+  RB.checkoutBusy = false;
   rbToast('ℹ️', 'Online checkout isn’t set up yet', 'Ask the front desk to add credits — or try again soon.');
 }
 // Portal orders (gift card, pay-when-booking private, camp, balance): pack-checkout creates a server-priced order +
 // Airwallex intent; airwallex-webhook delivers it (fulfill_portal_order) only after the payment is confirmed.
 async function rbOrderCheckout(kind, pid, payload, title, sub, onResult) {
+  if (RB.checkoutBusy) return null;
+  RB.checkoutBusy = true;
   let data;
   try {
     const res = await rbFnPost({ order_kind: kind, player_id: pid, payload: payload || {}, return_url: location.origin + location.pathname + '#client' });
     data = res.data || {};
     if (!res.ok && payload && payload.code && /^discount_/.test(data.code || '')) CLIVE_CODE = null;   // a code the server refused is dropped, never retried silently
-    if (res.ok && data.fulfilled) { closeModal(); const r = data.result || {}; if (onResult) onResult(r); return r; }   // $0 — nothing charged
+    if (res.ok && data.fulfilled) { RB.checkoutBusy = false; closeModal(); const r = data.result || {}; if (onResult) onResult(r); return r; }   // $0 — nothing charged
+    if (data.code === 'already_paid') { RB.checkoutBusy = false; const r = await rbAwaitPortalOrder(data.order_id); if (onResult) onResult(r); return r; }
     if (!res.ok || !data.client_secret) throw new Error(data.code === 'not_configured' ? 'Online checkout isn’t available right now.' : (data.error || 'Checkout unavailable'));
-  } catch (e) { rbToast('⚠️', 'Couldn’t start checkout', String(e.message || e)); return null; }
+  } catch (e) { RB.checkoutBusy = false; rbToast('⚠️', 'Couldn’t start checkout', String(e.message || e)); return null; }
+  RB.awSilentClose = true;
   rbSheet(title, money(data.amount) + (sub ? ' · ' + sub : ''),
     `<span class="aw-badge">🔒 Airwallex${data.env === 'prod' ? '' : ' · Sandbox'}</span>${(payload && payload.code && data.discount) ? rbDiscBlock(data) : rbFeeBlock(data)}<div id="awDropin" style="min-height:220px;margin-top:10px"></div><div class="hint" id="awStatus" style="margin-top:8px">Loading secure payment…</div>`, '');
-  await rbMountDropIn(data, async () => { closeModal(); const r = await rbAwaitPortalOrder(data.order_id); if (r && payload && payload.code) CLIVE_CODE = null; if (onResult) onResult(r); });
+  RB.awSilentClose = false;
+  await rbMountDropIn(Object.assign({}, data, { order_table: 'portal' }), async () => { if (RB.awPending) RB.awPending.paid = true; RB.awSilentClose = true; closeModal(); RB.awSilentClose = false; RB.checkoutBusy = false; const r = await rbAwaitPortalOrder(data.order_id); if (r && payload && payload.code) CLIVE_CODE = null; if (onResult) onResult(r); });
   return null;
 }
 async function rbAwaitPortalOrder(orderId) {
+  const conf = await rbConfirmPaid(orderId, 'portal');
+  if (conf && conf.paid !== true && conf.outcome !== 'processing') {
+    rbToast('⚠️', 'Payment not completed', (conf && conf.error) || 'The payment did not go through. You are not booked.');
+    return null;
+  }
   rbToast('⏳', 'Payment received', 'Finishing up…');
   for (let i = 0; i < 12; i++) {
     const { data } = await sb.from('portal_orders').select('status,kind,result').eq('id', orderId).maybeSingle();
@@ -9847,7 +9882,7 @@ async function rbAwaitPortalOrder(orderId) {
     if (data && data.status === 'failed') { rbToast('⚠️', 'Payment problem', 'Please contact the front desk — reference ' + String(orderId).slice(0, 8)); return null; }
     await new Promise(r => setTimeout(r, RB_CFG.pollMs || 1500));
   }
-  rbToast('⏳', 'Payment processing', 'This can take a minute — refresh shortly.'); return null;
+  rbToast('⚠️', 'Payment not completed', 'The payment did not go through, and you are not booked. Refresh shortly if you were charged.'); return null;
 }
 /* ---------- card surcharge (staged Nov 29 2026; Booking System) ----------
    Display only. The fee is priced by pack-checkout / Airwallex from rb_settings; this page never sends or sets it.
@@ -9875,10 +9910,38 @@ function rbFeeBlock(data) {
     ${f.credit_only ? row('Total with a debit or prepaid card', money(f.base_amount), 'alt') : ''}
     <div class="hint" style="margin-top:6px">Refine Soccer adds this surcharge to ${f.credit_only ? 'credit card payments' : 'card payments'}. It is not more than our cost of accepting cards.${f.credit_only ? ' No surcharge on debit or prepaid cards. The secure form below shows the exact amount for your card before you pay.' : ''}</div></div>`;
 }
+function rbPayFailText(detail) {
+  const msg = detail && (detail.message || (detail.error && detail.error.message));
+  return (msg ? String(msg) + ' ' : '') + 'The payment did not go through, and you are not booked.';
+}
+function rbClearAwListeners() {
+  const p = RB && RB.awPending; if (!p) return;
+  if (p.onOk) window.removeEventListener('onSuccess', p.onOk);
+  if (p.onErr) window.removeEventListener('onError', p.onErr);
+  if (p.onCancel) window.removeEventListener('onCancel', p.onCancel);
+  RB.awPending = null;
+}
+function rbEventIntentId(ev) {
+  const d = (ev && (ev.detail || ev)) || {};
+  const id = (d.intent && d.intent.id) || d.intent_id || '';
+  if (id) return id;
+  return /^int_/.test(String(d.id || '')) ? d.id : '';
+}
+async function rbConfirmPaid(orderId, table) {
+  if (!orderId) return { paid: false, outcome: 'unpaid', error: 'The payment did not go through. You are not booked.' };
+  try {
+    const res = await rbFnPost({ action: 'confirm_payment', order_id: orderId, order_table: table === 'portal' ? 'portal' : 'pack' });
+    return (res && res.data) || { paid: false, outcome: 'unpaid' };
+  } catch (e) {
+    return { paid: false, outcome: 'processing', error: 'Could not confirm the payment yet. You are not booked.' };
+  }
+}
 // Airwallex drop-in in #awDropin. Memberships / card updates also save the card as a merchant-initiated,
 // scheduled payment consent (the webhook stores only the consent id + brand/last 4; card numbers never reach us).
+// Success is confirmed server-side (confirm_payment re-reads Airwallex). A decline, cancel, or closed sheet never books.
 async function rbMountDropIn(data, onDone) {
   try {
+    rbClearAwListeners();
     const AW = await rbLoadAirwallex();
     AW.init({ env: data.env || 'demo', origin: window.location.origin });
     // methods locked to card (ACH research Nov 29): otherwise any method switched on in the Airwallex dashboard
@@ -9898,10 +9961,31 @@ async function rbMountDropIn(data, onDone) {
     }
     const el = AW.createElement('dropIn', opts);
     el.mount('awDropin'); const st = document.getElementById('awStatus'); if (st) st.textContent = '';
-    const onOk = () => { window.removeEventListener('onSuccess', onOk); onDone(); };
+    const showFail = (text) => { const s = document.getElementById('awStatus'); if (s) s.innerHTML = '<span style="color:var(--red)">' + esc(text) + '</span>'; try { rbToast('⚠️', 'Payment not completed', text); } catch (e) {} };
+    let finished = false;
+    const onOk = async (ev) => {
+      if (finished) return;
+      const got = rbEventIntentId(ev);
+      if (got && data.id && got !== data.id) return;   // a leftover event from another checkout
+      if (data.order_id && !data.membership_id && !(data.action === 'save_card')) {
+        const conf = await rbConfirmPaid(data.order_id, data.order_table === 'portal' ? 'portal' : 'pack');
+        if (!(conf && (conf.paid === true || conf.outcome === 'processing'))) {
+          showFail((conf && conf.error) || rbPayFailText());
+          return;
+        }
+      }
+      finished = true;
+      rbClearAwListeners();
+      onDone();
+    };
+    const onErr = (ev) => { showFail(rbPayFailText(ev && ev.detail)); };
+    const onCancel = () => { showFail('Checkout was cancelled. The payment did not go through, and you are not booked.'); };
     window.addEventListener('onSuccess', onOk);
-    RB.awPending = { order: data.order_id || data.membership_id || data.id, onOk };
-  } catch (e) { const st = document.getElementById('awStatus'); if (st) st.innerHTML = '<span style="color:var(--red)">Payment unavailable: ' + esc(e.message || e) + '</span>'; }
+    window.addEventListener('onError', onErr);
+    window.addEventListener('onCancel', onCancel);
+    if (el && typeof el.on === 'function') { el.on('success', onOk); el.on('error', onErr); el.on('cancel', onCancel); }
+    RB.awPending = { order: data.order_id || data.membership_id || data.id, onOk, onErr, onCancel, paid: false, purchase: !!(data.order_id && !data.membership_id && data.action !== 'save_card') };
+  } catch (e) { RB.checkoutBusy = false; const st = document.getElementById('awStatus'); if (st) st.innerHTML = '<span style="color:var(--red)">Payment unavailable: ' + esc(e.message || e) + '</span>'; }
 }
 // Saved cards (staged Dec 2026; Booking System's pack-checkout action save_card + webhook). Card details go ONLY into Airwallex's secure
 // form; the webhook (service role) stores brand / last 4 / expiry / Airwallex ids in payment_methods. This page never sends, reads or
@@ -10097,7 +10181,12 @@ async function rbHandleCardLink() {
 // Payment done → wait for airwallex-webhook to grant the credits, then continue the booking if one was in progress.
 // Also handles coming back from a 3-D Secure redirect: ?rb_order=…&rb_after=evid|iso|pid#client
 async function rbAwaitOrder(orderId, after) {
-  rbToast('⏳', 'Payment received', 'Adding your credits…');
+  const conf = await rbConfirmPaid(orderId, 'pack');
+  if (conf && conf.paid !== true && conf.outcome !== 'processing') {
+    rbToast('⚠️', 'Payment not completed', (conf && conf.error) || 'The payment did not go through. You are not booked.');
+    return false;
+  }
+  rbToast('⏳', conf && conf.paid ? 'Payment received' : 'Payment processing', 'Adding your credits…');
   for (let i = 0; i < 12; i++) {
     const { data } = await sb.from('pack_orders').select('status').eq('id', orderId).maybeSingle();
     if (data && data.status === 'paid') {
@@ -10107,9 +10196,13 @@ async function rbAwaitOrder(orderId, after) {
       if (after) { const [evid, iso, pid] = decodeURIComponent(after).split('|'); if (evid) rbOpenBook(evid, iso, pid); }
       return true;
     }
+    if (data && (data.status === 'cancelled' || data.status === 'failed')) {
+      rbToast('⚠️', 'Payment not completed', 'The payment did not go through, and you are not booked.');
+      return false;
+    }
     await new Promise(r => setTimeout(r, RB_CFG.pollMs || 1500));
   }
-  rbToast('⏳', 'Payment processing', 'Your credits will appear in a minute — pull to refresh.'); return false;
+  rbToast('⚠️', 'Payment not completed', 'The payment is not confirmed, and you are not booked. Refresh shortly if you were charged.'); return false;
 }
 // back from a 3-D Secure redirect on a portal order (gift card / balance / camp / private): any portal view, once signed in
 function rbWatchPorderReturn() {
@@ -10127,12 +10220,23 @@ async function rbHandleReturn() {
     return row; }
   const po = (location.hash + location.search).match(/rb_porder=([0-9a-f-]{36})/i);   // back from 3-D Secure on a portal order
   if (po && !RB.returned) { RB.returned = true; try { history.replaceState(null, '', location.pathname + '#client'); } catch (e) {}
+    const conf = await rbConfirmPaid(po[1], 'portal');
+    if (conf && conf.paid !== true && conf.outcome !== 'processing') {
+      rbToast('⚠️', 'Payment not completed', (conf && conf.error) || 'The payment did not go through. You are not booked.');
+      try { const { data } = await sb.from('clients').select('*').eq('id', CLIVE.id).maybeSingle(); if (data) CLIVE = data; renderClient(); } catch (e) {}
+      return null;
+    }
     const r = await rbAwaitPortalOrder(po[1]); if (r && r.gift_code) setTimeout(() => alert('Gift card purchased! Code: ' + r.gift_code), 100);
     try { const { data } = await sb.from('clients').select('*').eq('id', CLIVE.id).maybeSingle(); if (data) CLIVE = data; renderClient(); } catch (e) {}
     return r; }
   const m = (location.hash + location.search).match(/rb_order=([0-9a-f-]{36})/i); if (!m || RB.returned) return; RB.returned = true;
   const after = ((location.hash + location.search).match(/rb_after=([^&#]+)/) || [])[1] || '';
   try { history.replaceState(null, '', location.pathname + '#client'); } catch (e) {}
+  const conf = await rbConfirmPaid(m[1], 'pack');
+  if (conf && conf.paid !== true && conf.outcome !== 'processing') {
+    rbToast('⚠️', 'Payment not completed', (conf && conf.error) || 'The payment did not go through. You are not booked.');
+    return false;
+  }
   return rbAwaitOrder(m[1], after);
 }
 
