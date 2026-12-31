@@ -35,6 +35,12 @@ assert.strictEqual(PA.coachAgeText({ location: 'Overland Park - Refine KC', dob:
 assert.strictEqual(PA.coachAgeText({ location: 'Lenexa - Refine KC', dob: '' }), 'Age not on file');
 assert.strictEqual(PA.locationForSignup('SD'), 'San Diego - Refine SD');
 assert.strictEqual(PA.locationForSignup('KC'), '');
+assert.deepStrictEqual(PA.playerNameFromSignup({ who: 'child', first: 'Jordan', last: 'Hale', playerFirst: 'Riley', playerLast: 'Hale' }), { first: 'Riley', last: 'Hale' });
+assert.deepStrictEqual(PA.playerNameFromSignup({ who: 'self', first: 'Riley', last: 'Hale' }), { first: 'Riley', last: 'Hale' });
+assert.deepStrictEqual(PA.parentContactFromSignup({ who: 'child', first: 'Jordan', last: 'Hale', phone: '913-555-0100', email: 'jordan.hale.sample@example.com' }), { first: 'Jordan', last: 'Hale', phone: '913-555-0100', email: 'jordan.hale.sample@example.com' });
+assert.strictEqual(PA.parentContactFromSignup({ who: 'self', first: 'Riley' }), null);
+assert.strictEqual(PA.greetingName({ first_name: 'Riley', parent_first_name: 'Jordan' }), 'Jordan');
+assert.strictEqual(PA.greetingName({ first_name: 'Riley' }), 'Riley');
 
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
@@ -55,7 +61,13 @@ assert.doesNotMatch(coach, /PlayerAge\.isSD/);
 assert.match(sql, /San Diego and Kansas City/);
 assert.match(sql, /p_dob text default null/);
 assert.match(sql, /Never overwrite an existing DOB/);
-assert.doesNotMatch(sql, /drop column/i);
+assert.match(sql, /parent_first_name/);
+assert.match(sql, /quote_nullable/);
+assert.doesNotMatch(sql, /and coalesce\(v,''\) <> ''/);
+assert.match(sql, /filled',true/);
+assert.match(sql, /'created',false,'client'/);
+assert.match(down, /drop column if exists parent_first_name/);
+assert.match(sql, /Never overwrites a name/);
 assert.match(down, /rb_ensure_my_client\(\s*p_first text default null,\s*p_last text default null,\s*p_phone text default null/);
 assert.match(down, /drop function if exists public\.rb_ensure_my_client\(text, text, text, text, text\)/);
 

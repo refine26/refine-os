@@ -113,6 +113,37 @@
     return code === 'SD' ? SD_LOCATION : '';
   }
 
+  function playerNameFromSignup(d) {
+    d = d || {};
+    if (d.who === 'child') {
+      return { first: String(d.playerFirst || '').trim(), last: String(d.playerLast || d.last || '').trim() };
+    }
+    return { first: String(d.first || '').trim(), last: String(d.last || '').trim() };
+  }
+
+  function parentContactFromSignup(d) {
+    d = d || {};
+    if (d.who !== 'child') return null;
+    return {
+      first: String(d.first || '').trim(),
+      last: String(d.last || '').trim(),
+      phone: String(d.phone || '').trim(),
+      email: String(d.email || '').trim()
+    };
+  }
+
+  function greetingName(c) {
+    if (!c) return '';
+    return String(c.parent_first_name || c.first_name || '').trim();
+  }
+
+  function parentContactLabel(c) {
+    if (!c) return '';
+    var name = [c.parent_first_name, c.parent_last_name].filter(Boolean).join(' ').trim();
+    if (!name && !c.parent_phone) return '';
+    return name;
+  }
+
   var api = {
     isSD: isSD,
     parseDob: parseDob,
@@ -126,6 +157,10 @@
     staffAgeHTML: staffAgeHTML,
     coachAgeText: coachAgeText,
     locationForSignup: locationForSignup,
+    playerNameFromSignup: playerNameFromSignup,
+    parentContactFromSignup: parentContactFromSignup,
+    greetingName: greetingName,
+    parentContactLabel: parentContactLabel,
     SD_LOCATION: SD_LOCATION,
     PENDING_KEY: PENDING_KEY
   };
@@ -202,6 +237,12 @@
     var child = on && val('lg_who') === 'child';
     var names = $('lg_child_names');
     if (names) { names.hidden = !child; names.style.display = child ? 'flex' : 'none'; }
+    var firstLabel = document.querySelector('label[for="lg_first"]');
+    var lastLabel = document.querySelector('label[for="lg_last"]');
+    if (firstLabel) firstLabel.textContent = child ? 'Parent first name' : 'Player first name';
+    if (lastLabel) lastLabel.textContent = child ? 'Parent last name' : 'Player last name';
+    var phoneLabel = document.querySelector('label[for="lg_phone"]');
+    if (phoneLabel) phoneLabel.textContent = child ? 'Parent mobile phone' : 'Mobile phone';
     var dob = $('lg_dob');
     if (dob) dob.required = on;
   }
@@ -229,7 +270,9 @@
 
   function validateSignup(d) {
     if (d.loc !== 'SD' && d.loc !== 'KC') return 'Choose Kansas City or San Diego.';
+    if (d.who === 'child' && !d.first) return 'Enter the parent first name.';
     if (d.who === 'child' && !d.playerFirst) return 'Enter the player first name.';
+    if (d.who !== 'child' && !d.first) return 'Enter the player first name.';
     return validateDob(d.dob);
   }
 
@@ -253,32 +296,26 @@
     if (pending.email && me.email && String(pending.email).toLowerCase() !== String(me.email).toLowerCase()) return;
     var patch = {};
     var wantLoc = locationForSignup(pending.loc);
+    var player = playerNameFromSignup(pending);
+    var parent = parentContactFromSignup(pending);
     if (wantLoc && !isSD(me.location)) patch.location = wantLoc;
-    if (pending.who !== 'child' && pending.dob && !parseDob(me.dob)) patch.dob = pending.dob;
-    if (Object.keys(patch).length) {
-      try { await sb.from('clients').update(patch).eq('id', me.id); } catch (e) {}
+    if (pending.dob && !parseDob(me.dob)) patch.dob = pending.dob;
+    // New sign-ups: the player name is the account name staff, rosters, and bookings use.
+    if (player.first) patch.first_name = player.first;
+    if (player.last) patch.last_name = player.last;
+    if (parent) {
+      patch.parent_first_name = parent.first;
+      patch.parent_last_name = parent.last;
+      patch.parent_phone = parent.phone || me.phone || '';
     }
-    if (pending.who === 'child' && pending.playerFirst && pending.dob) {
+    if (Object.keys(patch).length) {
       try {
-        var fam = [];
-        if (typeof cliveFamily === 'function') fam = await cliveFamily().catch(function () { return []; });
-        var exists = (fam || []).some(function (m) {
-          return String(m.first_name || '').toLowerCase() === pending.playerFirst.toLowerCase()
-            && String(m.last_name || '').toLowerCase() === String(pending.playerLast || '').toLowerCase();
-        });
-        if (!exists) {
-          await sb.from('clients').insert({
-            first_name: pending.playerFirst,
-            last_name: pending.playerLast || me.last_name || '',
-            dob: pending.dob,
-            email: me.email || pending.email || '',
-            phone: me.phone || pending.phone || '',
-            location: wantLoc || me.location || '',
-            client_type: 'Family Member',
-            relationship: 'Child',
-            parent_id: me.id,
-            paid_by: me.id
-          });
+        var up = await sb.from('clients').update(patch).eq('id', me.id);
+        if (up && up.error && parent) {
+          delete patch.parent_first_name;
+          delete patch.parent_last_name;
+          delete patch.parent_phone;
+          await sb.from('clients').update(patch).eq('id', me.id);
         }
       } catch (e) {}
     }
@@ -292,16 +329,31 @@
     var old = head.querySelector('[data-sd-age]');
     if (old) old.remove();
     var html = staffAgeHTML(c);
-    if (!html) return;
     var muted = head.querySelector('.muted');
-    if (muted) muted.insertAdjacentHTML('afterend', html);
-    else head.insertAdjacentHTML('beforeend', html);
+    if (html) {
+      if (muted) muted.insertAdjacentHTML('afterend', html);
+      else head.insertAdjacentHTML('beforeend', html);
+    }
+    var oldParent = head.querySelector('[data-parent-contact]');
+    if (oldParent) oldParent.remove();
+    var parentName = parentContactLabel(c);
+    if (parentName || c.parent_phone) {
+      var line = '<div class="sd-parent" data-parent-contact="1"><strong>Parent / point of contact</strong><span>' +
+        (typeof esc === 'function' ? esc(parentName || 'Parent') : (parentName || 'Parent')) +
+        (c.parent_phone ? ' · ' + (typeof esc === 'function' ? esc(c.parent_phone) : c.parent_phone) : '') +
+        (c.email ? ' · ' + (typeof esc === 'function' ? esc(c.email) : c.email) : '') +
+        '</span></div>';
+      var ageEl = head.querySelector('[data-sd-age]');
+      if (ageEl) ageEl.insertAdjacentHTML('afterend', line);
+      else if (muted) muted.insertAdjacentHTML('afterend', line);
+      else head.insertAdjacentHTML('beforeend', line);
+    }
   }
 
   async function loadClient(id) {
     if (!id || typeof sb === 'undefined' || !sb) return null;
     try {
-      var r = await sb.from('clients').select('id,first_name,last_name,dob,location,parent_id,email').eq('id', id).maybeSingle();
+      var r = await sb.from('clients').select('*').eq('id', id).maybeSingle();
       return r && r.data;
     } catch (e) { return null; }
   }
@@ -414,11 +466,24 @@
     if (document.getElementById('sd-age-css')) return;
     var s = document.createElement('style');
     s.id = 'sd-age-css';
-    s.textContent = '.login-wrap{max-width:420px}@media(max-width:420px){.login-wrap{margin:24px 12px;padding:22px 16px}#lg_child_names{flex-direction:column!important}}.sd-age{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#eef4ff;color:#1e3a8a}.sd-age strong{font-size:20px;line-height:1}.sd-age span{font-size:12px;color:#3b4d73}.sd-age-missing{background:#fff7d6;color:#7a5200}.sd-age-missing span{color:#7a5200}.sd-age-banner{background:#fffbea;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;margin-bottom:14px}.sd-age-banner-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.sd-age-banner-row span{flex:1;min-width:120px;font-weight:600}.sd-age-banner-row input{min-height:40px}';
+    s.textContent = '.login-wrap{max-width:420px}@media(max-width:420px){.login-wrap{margin:24px 12px;padding:22px 16px}#lg_child_names{flex-direction:column!important}}.sd-age{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#eef4ff;color:#1e3a8a}.sd-age strong{font-size:20px;line-height:1}.sd-age span{font-size:12px;color:#3b4d73}.sd-age-missing{background:#fff7d6;color:#7a5200}.sd-age-missing span{color:#7a5200}.sd-parent{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#f6f8fb;border:1px solid #e7eaf0}.sd-parent strong{font-size:12px;color:#5b6472}.sd-parent span{font-size:13px}.sd-age-banner{background:#fffbea;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;margin-bottom:14px}.sd-age-banner-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.sd-age-banner-row span{flex:1;min-width:120px;font-weight:600}.sd-age-banner-row input{min-height:40px}';
     document.head.appendChild(s);
   }
 
   injectCSS();
+
+  if (window.RosterProfile && typeof RosterProfile.label === 'function') {
+    var origRosterLabel = RosterProfile.label;
+    RosterProfile.label = function (clientId, name, loc, ret) {
+      var live = '';
+      try {
+        if (clientId && typeof sb !== 'undefined' && window.__playerNameCache && window.__playerNameCache[clientId]) {
+          live = window.__playerNameCache[clientId];
+        }
+      } catch (e) {}
+      return origRosterLabel(clientId, live || name, loc, ret);
+    };
+  }
 
   if (typeof renderLogin === 'function') {
     var origLogin = renderLogin;

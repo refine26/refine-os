@@ -5068,8 +5068,9 @@ async function notifyBooking(ev,date,clientName,clientEmail){
     const names=String(ev.coach||'').split(',').map(s=>s.trim()).filter(Boolean);
     if(names.length){try{const {data}=await sb.from('coaches').select('name,email').in('name',names);(data||[]).forEach(c=>{if(c.email)coachEmails.push(c.email);});}catch(e){}}
     const send=(to,subject,html)=>fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,subject,html})}).catch(()=>{});
+    const greet=(typeof CLIVE!=='undefined'&&CLIVE&&window.PlayerAge&&PlayerAge.greetingName)?(PlayerAge.greetingName(CLIVE)||clientName):clientName;
     if(clientEmail)send([clientEmail],`Booking confirmed: ${ev.name}`,
-      `<p>Hi ${esc(clientName)},</p><p>You're booked for <strong>${esc(ev.name)}</strong> on <strong>${esc(when)}</strong>${loc?' at '+esc(loc):''}${ev.coach?' with '+esc(ev.coach):''}.</p><p>See you there!<br>Refine Soccer Training</p>`);
+      `<p>Hi ${esc(greet)},</p><p>${esc(clientName)} is booked for <strong>${esc(ev.name)}</strong> on <strong>${esc(when)}</strong>${loc?' at '+esc(loc):''}${ev.coach?' with '+esc(ev.coach):''}.</p><p>See you there!<br>Refine Soccer Training</p>`);
     if(coachEmails.length)send(coachEmails,`New booking: ${clientName} — ${ev.name}`,
       `<p><strong>${esc(clientName)}</strong> just booked <strong>${esc(ev.name)}</strong> on <strong>${esc(when)}</strong>${loc?' at '+esc(loc):''}.</p>`);
   }catch(e){}

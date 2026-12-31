@@ -20,6 +20,9 @@ body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:va
 .sd-age{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#eef4ff;color:#1e3a8a}
 .sd-age strong{font-size:20px;line-height:1}
 .sd-age span{font-size:12px;color:#3b4d73}
+.sd-parent{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#f6f8fb;border:1px solid #e7eaf0}
+.sd-parent strong{font-size:12px;color:#5b6472}
+.rp-name{display:inline-flex;align-items:center;gap:6px;border:1px solid #cfe0ff;background:#eef4ff;color:#1e3a8a;border-radius:999px;padding:4px 10px;font-weight:700}
 h1{margin:0;font-size:22px}
 h2{margin:18px 0 10px;font-size:16px}
 </style>
@@ -47,20 +50,31 @@ h2{margin:18px 0 10px;font-size:16px}
       <h1>Morgan Blake</h1>
       <div class="muted"><span class="pill">Prospect</span> • Lenexa - Refine KC</div>
       <div id="kcAgeMount"></div>
+      <div class="sd-parent" id="kcParent"></div>
     </div>
   </div>
   <div class="card"><div class="card-h">Coach client sheet</div><div class="card-b">
     <div class="ca-sh-h"><span class="ca-av lg">MB</span><div><b>Morgan Blake</b><span class="pill">Prospect</span><div class="ca-age" id="kcCoachAge"></div><small>Lenexa</small></div></div>
   </div></div>
 
+  <h2>Session roster</h2>
+  <div class="card"><div class="card-h">U12 Technical · Lenexa</div><div class="card-b" id="rosterMount"></div></div>
+
+  <script src="../public/roster-profile.js"></script>
   <script src="../public/player-age.js"></script>
   <script>
     var sd = { first_name: 'Avery', last_name: 'Rivera', location: 'San Diego - Refine SD', dob: 'Jul 15, 2014' };
-    var kc = { first_name: 'Morgan', last_name: 'Blake', location: 'Lenexa - Refine KC', dob: 'Jul 15, 2014' };
+    var kc = { first_name: 'Riley', last_name: 'Hale', location: 'Lenexa - Refine KC', dob: 'Jul 15, 2014', parent_first_name: 'Jordan', parent_last_name: 'Hale', parent_phone: '913-555-0148', email: 'jordan.hale.sample@example.com' };
     document.getElementById('sdAgeMount').innerHTML = PlayerAge.staffAgeHTML(sd);
     document.getElementById('sdCoachAge').textContent = PlayerAge.coachAgeText(sd);
     document.getElementById('kcAgeMount').innerHTML = PlayerAge.staffAgeHTML(kc);
     document.getElementById('kcCoachAge').textContent = PlayerAge.coachAgeText(kc);
+    document.querySelector('#kcCoachAge').parentNode.querySelector('b').textContent = 'Riley Hale';
+    document.querySelectorAll('h1')[1].textContent = 'Riley Hale';
+    document.getElementById('kcParent').innerHTML = '<strong>Parent / point of contact</strong><span>Jordan Hale · 913-555-0148 · jordan.hale.sample@example.com</span>';
+    document.getElementById('rosterMount').innerHTML =
+      '<div class="info-row"><span>' + RosterProfile.label('sample-riley', 'Riley Hale', 'Lenexa - Refine KC', {kind:'class'}) + '</span></div>' +
+      '<div class="info-row"><span>' + RosterProfile.label('sample-avery', 'Avery Rivera', 'San Diego - Refine SD', {kind:'class'}) + '</span></div>';
   </script>
 </body>
 </html>
