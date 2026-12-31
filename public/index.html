@@ -3422,7 +3422,7 @@ function cliveStoreHtml(){
   const priced=items.filter(p=>!p.recurring&&p.sessions>1&&p.price>0);
   const bestByCat={},catCount={};
   priced.forEach(p=>{const v=pcv(p);if(bestByCat[p.cat]==null||v<bestByCat[p.cat])bestByCat[p.cat]=v;catCount[p.cat]=(catCount[p.cat]||0)+1;});
-  return `<div class="hint" style="margin-bottom:12px">Class and private packs for ${esc(CLIVE.location||(loc==='SD'?'San Diego':'Kansas City'))}. Buy now — sessions land in your account and you can book right away.</div>`+
+  return `<div class="hint" style="margin-bottom:12px">Class and private packs for ${esc((typeof LocationHome!=='undefined'&&LocationHome.marketName(CLIVE.location))||CLIVE.location||(loc==='SD'?'San Diego':'Kansas City'))}. Change home location above if you are visiting. Buy now — sessions land in your account and you can book right away.</div>`+
     (RB&&RB.on===true?cliveCodeBox('store'):'')+
     cliveStoreCampHtml(CLIVE_STORE_MEM.progs,CLIVE_STORE_MEM.counts)+
     cats.map(cat=>`<div class="cdate">${esc(cat)}</div><div class="pkgs">${items.filter(p=>p.cat===cat).map(p=>{const best=!p.recurring&&p.sessions>1&&p.price>0&&(catCount[p.cat]||0)>1&&Math.abs(pcv(p)-bestByCat[p.cat])<0.005;const copy=cliveStoreCardCopy(p);return `
@@ -3743,7 +3743,7 @@ async function promoteFromWaitlistLegacy(classId,date){
 // No credit → let them buy a drop-in or a package for this class, then book
 function cliveBookPurchase(evid,date){
   const ev=findEvent(evid,date);
-  const loc=cliveLoc();
+  const loc=(typeof LocationHome!=='undefined'&&LocationHome.catalogRegion)?LocationHome.catalogRegion({sessionLocation:ev&&(ev.loc||ev.location),homeLocation:CLIVE&&CLIVE.location}):rbRegion((ev&&(ev.loc||ev.location))||(CLIVE&&CLIVE.location));
   const isPrivate=/private|1on1|individual|goalkeeper/i.test(ev.name||'');
   const applies=isPrivate?'appointment':'class';
   const drop=cliveDropInProduct(ev);
@@ -3760,14 +3760,14 @@ function cliveBookPurchase(evid,date){
         ${drop?`<button class="btn btn-primary" id="cliveDropBuy" onclick="cliveBuyAndBook('drop','${evid}','${date}')">${money(drop.price)}</button>`:'<span class="hint">Ask the front desk to add a drop-in</span>'}</div>
       ${packs.map(p=>{const pc=perClass(p);const best=packs.length>1&&Math.abs(pc-bestPC)<0.005;return `<div class="pass" style="align-items:center${best?';border:1px solid var(--blue);background:#f5f9ff':''}"><div><div style="font-weight:700">${esc(p.name)}${best?' <span style="font-size:10px;font-weight:800;color:#fff;background:var(--blue);padding:1px 6px;border-radius:10px;vertical-align:middle">BEST VALUE</span>':''}</div><div class="hint">${p.sessions} session${p.sessions===1?'':'s'} • ${money(pc)}/class</div></div>
         <button class="btn btn-primary" onclick="cliveBuyAndBook('${p.id}','${evid}','${date}')">${money(p.price)}</button></div>`;}).join("")}
-      <div class="hint" style="margin-top:10px">Prices for ${esc(CLIVE.location||(loc==='SD'?'San Diego':'Kansas City'))}.</div>${cliveLocNote()}
+      <div class="hint" style="margin-top:10px">Prices for ${esc((ev&&(ev.loc||ev.location))||CLIVE.location||(loc==='SD'?'San Diego':'Kansas City'))}.</div>${cliveLocNote()}
     </div>
   </div></div>`;
   closeModal();document.body.insertAdjacentHTML("beforeend",html);
 }
 // Catalog drop-in (or 1-session private) for this class's location. Pack-checkout prices it from the products row.
 function cliveDropInProduct(ev){
-  const loc=cliveLoc();
+  const loc=(typeof LocationHome!=='undefined'&&LocationHome.catalogRegion)?LocationHome.catalogRegion({sessionLocation:ev&&(ev.loc||ev.location),homeLocation:CLIVE&&CLIVE.location}):rbRegion((ev&&(ev.loc||ev.location))||(CLIVE&&CLIVE.location));
   const isPrivate=/private|1on1|individual|goalkeeper/i.test((ev&&ev.name)||'');
   const applies=isPrivate?'appointment':'class';
   const items=(typeof STOREITEMS==='function'?STOREITEMS():[]).filter(p=>p.loc===loc&&p.appliesTo===applies&&p.price>0&&!p.recurring&&(p.sessions||1)===1);
@@ -9479,7 +9479,11 @@ async function rbStaffPlayUpSave(pid) {
 
 /* ---------- packs: buy screen + credit history ---------- */
 function rbPacksFor(p, booking) {
-  const region = rbRegion(p && p.location);
+  const ev = (booking && RB.after && RB.after.evid) ? findEvent(RB.after.evid, RB.after.iso) : null;
+  const sessionLoc = ev && (ev.loc || ev.location);
+  const region = (typeof LocationHome !== 'undefined' && LocationHome.catalogRegion)
+    ? LocationHome.catalogRegion({ sessionLocation: sessionLoc, homeLocation: p && p.location })
+    : rbRegion(sessionLoc || (p && p.location));
   // booking = true (the sheet opened from a class or a private slot): drop-ins and packs only. Memberships stay out of
   // the booking flow (Christian, Dec 1); the Buy-more button on the Book a Class header still lists everything.
   return STOREITEMS().filter(x => x.loc === region && x.appliesTo !== 'appointment' && x.price > 0 && !(booking && x.recurring));
@@ -9509,7 +9513,10 @@ function rbGroupHourly(loc, group) {
 function rbGroupPrice(loc, group, len) { return Math.round(rbGroupHourly(loc, group) * (len || 60) / 60 * 100) / 100; }
 // Private packs for the player's location. When group is 2 or 3, only that group's packs (e.g. the $2,500 / $3,000 20-packs).
 function rbPrivatePacksFor(p, group) {
-  const region = rbRegion(p && p.location);
+  const slotLoc = (RB.pv && RB.pv.loc) || '';
+  const region = (typeof LocationHome !== 'undefined' && LocationHome.catalogRegion)
+    ? LocationHome.catalogRegion({ slotLocation: slotLoc, homeLocation: p && p.location })
+    : rbRegion(slotLoc || (p && p.location));
   const g = group == null ? null : Number(group);
   return STOREITEMS().filter(x => x.loc === region && x.appliesTo === 'appointment' && x.price > 0 && !x.recurring && x.sessions > 1
       && (g == null || (g <= 1 ? rbGroupSizeOf(x) === 1 : rbGroupSizeOf(x) === g)))
@@ -9554,7 +9561,11 @@ async function rbOpenPacks(after) {
         <div class="hint">${x.recurring ? 'Monthly membership' : x.sessions + ' session' + (x.sessions === 1 ? '' : 's') + (x.sessions > 1 ? ' · ' + money(pcv(x)) + '/' + unit : '')}${!x.recurring && rbExpMonths() ? ' · expires ' + rbExpMonths() + ' months after purchase' : ''}</div></div>
         <button class="btn btn-primary btn-sm" onclick="${buy}('${jsa(x.id)}','${pid}')">${cliveCodePriceHtml(x)}</button></div>`).join('') || (single ? '' : '<div class="hint">No packs set up for this location yet.</div>')}</div>
     <div class="cdate" style="margin-top:16px">${esc(rbFirst(p))}’s credit history</div><div id="rbHist" class="rb-hist"><div class="hint">Loading…</div></div>`;
-  rbSheet(pv ? 'Pay to book this lesson' : (after && after.evid ? 'Pay to book this class' : 'Buy sessions'), 'Prices for ' + (rbRegion(p.location) === 'SD' ? 'San Diego' : 'Kansas City'), rbSurNote(p) + body, '');
+  const priceLoc = pv ? (pv.loc || '') : (ev ? (ev.loc || ev.location || '') : (p.location || ''));
+  const priceRegion = (typeof LocationHome !== 'undefined' && LocationHome.catalogRegion)
+    ? LocationHome.catalogRegion({ sessionLocation: priceLoc, homeLocation: p.location })
+    : rbRegion(priceLoc || p.location);
+  rbSheet(pv ? 'Pay to book this lesson' : (after && after.evid ? 'Pay to book this class' : 'Buy sessions'), 'Prices for ' + (priceRegion === 'SD' ? 'San Diego' : 'Kansas City'), rbSurNote(p) + body, '');
   rbLoadHistory(p);
   if (booking) cliveAcctNote();
 }
@@ -9835,7 +9846,7 @@ async function rbBuy(productId, pid) {
     } catch (e) { RB.checkoutBusy = false; rbToast('⚠️', 'Couldn’t start checkout', String(e.message || e)); return; }
     // 2) same Airwallex drop-in the app already uses (realCheckout), in our sheet
     RB.awSilentClose = true;
-    rbSheet('Pay for ' + item.name, money(data.amount || item.price) + ' · ' + (shared ? 'family credits' : rbFirst((RB.data && RB.data.fam.find(f => f.id === pid)) || CLIVE) + '’s credits'),
+    rbSheet('Pay for ' + item.name, money(data.amount || item.price) + ' · ' + ((typeof LocationHome !== 'undefined' && LocationHome.marketName(item.loc)) || (rbRegion(item.loc) === 'SD' ? 'San Diego' : 'Kansas City')) + ' · ' + (shared ? 'family credits' : rbFirst((RB.data && RB.data.fam.find(f => f.id === pid)) || CLIVE) + '’s credits'),
       `<span class="aw-badge">🔒 Airwallex${data.env === 'prod' ? '' : ' · Test mode'}</span>${cliveCodeBox('sheet', productId, pid)}${rbDiscBlock(data)}${data.save_card ? `${rbMemNote(data,item)}` : ''}<div id="awDropin" style="min-height:220px;margin-top:10px"></div><div class="hint" id="awStatus" style="margin-top:8px">Loading secure payment…</div>`, '');
     RB.awSilentClose = false;
     await rbMountDropIn(data, () => { if (RB.awPending) RB.awPending.paid = true; RB.awSilentClose = true; closeModal(); RB.awSilentClose = false; RB.checkoutBusy = false; rbAwaitOrder(data.order_id, after && after.evid ? after.evid + '|' + after.iso + '|' + after.pid : (after && after.pv ? after : '')); });
@@ -10308,6 +10319,7 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 <script src="sd-booking-window.js"></script>
 <script src="roster-profile.js?v=rp3"></script>
 <script src="player-age.js"></script><!-- Player date of birth + age for San Diego and Kansas City -->
+<script src="location-home.js"></script><!-- Home location picker + purchase location labels -->
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>

@@ -34,7 +34,7 @@ assert.strictEqual(PA.coachAgeText({ location: 'San Diego - Refine SD', dob: '20
 assert.strictEqual(PA.coachAgeText({ location: 'Overland Park - Refine KC', dob: 'Jul 15, 2014' }), 'Age ' + PA.ageYears('Jul 15, 2014'));
 assert.strictEqual(PA.coachAgeText({ location: 'Lenexa - Refine KC', dob: '' }), 'Age not on file');
 assert.strictEqual(PA.locationForSignup('SD'), 'San Diego - Refine SD');
-assert.strictEqual(PA.locationForSignup('KC'), '');
+assert.strictEqual(PA.locationForSignup('KC'), 'Kansas City');
 assert.deepStrictEqual(PA.playerNameFromSignup({ who: 'child', first: 'Jordan', last: 'Hale', playerFirst: 'Riley', playerLast: 'Hale' }), { first: 'Riley', last: 'Hale' });
 assert.deepStrictEqual(PA.playerNameFromSignup({ who: 'self', first: 'Riley', last: 'Hale' }), { first: 'Riley', last: 'Hale' });
 assert.deepStrictEqual(PA.parentContactFromSignup({ who: 'child', first: 'Jordan', last: 'Hale', phone: '913-555-0100', email: 'jordan.hale.sample@example.com' }), { first: 'Jordan', last: 'Hale', phone: '913-555-0100', email: 'jordan.hale.sample@example.com' });
