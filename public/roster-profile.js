@@ -1,5 +1,4 @@
-/* Staff roster → client profile links.
-   San Diego sessions only. Kansas City names stay plain text.
+/* Staff roster → client profile links for San Diego and Kansas City.
    Opens the existing staff client profile by client id, never by name. */
 (function (root) {
   'use strict';
@@ -45,7 +44,6 @@
   function canLinkPlayer(opts) {
     opts = opts || {};
     if (!opts.clientId) return false;
-    if (!isSD(opts.loc)) return false;
     return staffCanOpenProfiles(opts.staff || liveStaffContext());
   }
 

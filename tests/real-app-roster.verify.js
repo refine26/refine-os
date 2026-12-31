@@ -59,9 +59,13 @@ async function openAgendaRoster(page) {
   await page.goto('http://127.0.0.1:4174/?agenda=0&loc=kc', { waitUntil: 'domcontentloaded' });
   await ready(page);
   await page.locator('.evt.class', { hasText: 'U8-U12 Technical Class' }).first().click();
-  await page.locator('#dbRoster').waitFor({ timeout: 10000 });
-  assert.strictEqual(await page.locator('#dbRoster .rp-name').count(), 0);
-  assert.ok((await page.locator('#dbRoster').innerText()).includes('Alex Rivera'));
+  await page.locator('#dbRoster .rp-name', { hasText: 'Alex Rivera' }).waitFor({ timeout: 10000 });
+  await page.locator('#dbRoster .rp-name', { hasText: 'Alex Rivera' }).click();
+  await page.locator('h1', { hasText: 'Alex Rivera' }).waitFor({ timeout: 10000 });
+  await page.locator('#rpClose').waitFor();
+  await page.locator('#app .link', { hasText: 'Back to session' }).waitFor();
+  await page.locator('#rpClose').click();
+  await page.locator('#dbRoster .rp-name', { hasText: 'Alex Rivera' }).waitFor({ timeout: 10000 });
 
   await page.goto('http://127.0.0.1:4174/?agenda=1', { waitUntil: 'domcontentloaded' });
   await ready(page);
@@ -76,6 +80,15 @@ async function openAgendaRoster(page) {
   await page.goto('http://127.0.0.1:4174/?agenda=1&mod=kiosk', { waitUntil: 'domcontentloaded' });
   await ready(page);
   await page.locator('.kr-ci-nm .rp-name', { hasText: 'Jordan Hale' }).first().waitFor({ timeout: 10000 });
+
+  await page.goto('http://127.0.0.1:4174/?agenda=0&loc=kc&mod=kiosk', { waitUntil: 'domcontentloaded' });
+  await ready(page);
+  await page.locator('.kr-ci-nm .rp-name', { hasText: 'Alex Rivera' }).first().waitFor({ timeout: 10000 });
+
+  await page.goto('http://127.0.0.1:4174/?agenda=0&loc=kc', { waitUntil: 'domcontentloaded' });
+  await ready(page);
+  await page.locator('.evt.appointment', { hasText: 'Alex Rivera' }).first().click();
+  await page.locator('.modal .rp-name', { hasText: 'Alex Rivera' }).waitFor({ timeout: 10000 });
 
   await page.goto('http://127.0.0.1:4174/?agenda=1&view=coach', { waitUntil: 'domcontentloaded' });
   await ready(page);

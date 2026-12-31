@@ -2533,7 +2533,7 @@ function openEventDetail(tid,date){
   const notBooked=DATA.filter(c=>!bk.includes(c.id)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
   const roster=bk.map(id=>{const c=byId(id);if(!c)return"";const st=attMap[id]||"";
     return `<div class="roster-row"><div class="avatar" style="width:30px;height:30px;font-size:11px">${esc(initials(c))}</div>
-      <div>${(typeof locIsSD==='function'&&!locIsSD(e.loc||e.location||''))?`<span class="link" onclick="closeModal();openProfile(${c.id})">${esc(nameOf(c))}</span>`:rosterPlayerLabel(c.id,nameOf(c),e.loc||e.location||'',{kind:'class',id:tid,date:date})}<div class="hint">${esc(c.ageGroup||'')} ${c.team?'• '+esc(c.team):''}</div></div>
+      <div>${rosterPlayerLabel(c.id,nameOf(c),e.loc||e.location||'',{kind:'class',id:tid,date:date})}<div class="hint">${esc(c.ageGroup||'')} ${c.team?'• '+esc(c.team):''}</div></div>
       <div class="st">
         <span class="chip ${st==='Attended'?'on-att':''}" onclick="markAtt('${tid}','${date}',${c.id},'Attended')">Attended</span>
         <span class="chip ${st==='No-show'?'on-no':''}" onclick="markAtt('${tid}','${date}',${c.id},'No-show')">No-show</span>
@@ -10201,7 +10201,7 @@ try{rrOptoutBoot();}catch(e){}   // review-requests
 <script src="staff-ops.js?v=kr1630-6"></script><!-- Kaden review 16-30 staff/owner views (staged); remove this line to roll back -->
 <script src="owner-schedule.js?v=rp1"></script>
 <script src="sd-booking-window.js"></script>
-<script src="roster-profile.js?v=rp2"></script>
+<script src="roster-profile.js?v=rp3"></script>
 <script>if('serviceWorker' in navigator && location.protocol==='https:' && !/cowork-artifact/.test(location.href)){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>

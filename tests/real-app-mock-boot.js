@@ -25,7 +25,8 @@
     { id: 'b4', class_id: 'dbckctech', class_date: iso, class_name: 'U8-U12 Technical Class', client_id: 'c-alex', client_name: 'Alex Rivera', status: 'Booked', pass_id: null }
   ];
   var appointments = [
-    { id: 'a-sd', client_id: 'c-jordan', client_name: 'Jordan Hale', coach: 'Kaden Lewis', date: iso, start_time: '10:30', end_time: '11:30', lesson_type: 'private', location: 'San Diego - Refine SD', status: 'Booked' }
+    { id: 'a-sd', client_id: 'c-jordan', client_name: 'Jordan Hale', coach: 'Kaden Lewis', date: iso, start_time: '10:30', end_time: '11:30', lesson_type: 'private', location: 'San Diego - Refine SD', status: 'Booked' },
+    { id: 'a-kc', client_id: 'c-alex', client_name: 'Alex Rivera', coach: 'Kyle Miller', date: iso, start_time: '16:00', end_time: '17:00', lesson_type: 'private', location: 'Lenexa - Refine KC', status: 'Booked' }
   ];
   var tables = {
     clients: clients,

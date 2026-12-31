@@ -19,7 +19,8 @@ assert.strictEqual(RP.staffCanOpenProfiles(coach), false);
 
 assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-jordan', loc: 'San Diego - Refine SD', staff: staff }), true);
 assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-jordan', loc: 'San Diego - Refine SD', staff: ownerWhoAlsoCoaches }), true);
-assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-jordan', loc: 'Lenexa - Refine KC', staff: staff }), false);
+assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-jordan', loc: 'Lenexa - Refine KC', staff: staff }), true);
+assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-alex', loc: 'Overland Park - Refine KC', staff: staff }), true);
 assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-jordan', loc: 'San Diego - Refine SD', staff: client }), false);
 assert.strictEqual(RP.canLinkPlayer({ clientId: '', loc: 'San Diego - Refine SD', staff: staff }), false);
 
@@ -36,7 +37,10 @@ assert.ok(!html.includes("RosterProfile.open('Jordan"));
 assert.ok(!html.includes('{'));
 
 const kc = RP.label('c-kc', 'Alex Rivera', 'Lenexa - Refine KC', { kind: 'class', id: 'dbc2', date: '2026-12-31' });
-assert.strictEqual(kc, 'Alex Rivera');
+assert.ok(kc.includes('rp-name'));
+assert.ok(kc.includes("RosterProfile.open('c-kc'"));
+assert.ok(kc.includes('Alex Rivera'));
+assert.strictEqual(RP.canLinkPlayer({ clientId: 'c-alex', loc: 'Lenexa - Refine KC', staff: client }), false);
 
 const xss = RP.label('c-x', '<img src=x onerror=alert(1)>', 'San Diego - Refine SD', { kind: 'class' });
 assert.ok(!xss.includes('<img'));
@@ -47,7 +51,7 @@ const ops = fs.readFileSync(path.join(__dirname, '..', 'public/staff-ops.js'), '
 const owner = fs.readFileSync(path.join(__dirname, '..', 'public/owner-schedule.js'), 'utf8');
 const clientHtml = fs.readFileSync(path.join(__dirname, '..', 'public/client.html'), 'utf8');
 
-assert.ok(app.includes('roster-profile.js?v=rp2'));
+assert.ok(app.includes('roster-profile.js?v=rp3'));
 assert.ok(fs.readFileSync(path.join(__dirname, '..', 'public/roster-profile.js'), 'utf8').includes('rp-close'));
 assert.ok(app.includes('staff-ops.js?v=kr1630-6'));
 assert.ok(app.includes('rosterPlayerLabel(b.client_id,b.client_name'));
@@ -55,7 +59,7 @@ assert.ok(app.includes("rosterPlayerLabel(a.client_id,a.client_name,a.location||
 assert.ok(app.includes('rosterPlayerLabel(w.client_id,w.client_name'));
 assert.ok(app.includes("markAttendance('${b.id}','Attended'"));
 assert.ok(app.includes("cancelBooking('${b.id}'"));
-assert.ok(app.includes('closeModal();openProfile(${c.id})'), 'legacy Kansas City roster names stay linked');
+assert.ok(app.includes("rosterPlayerLabel(c.id,nameOf(c),e.loc||e.location||''"), 'legacy roster uses the same profile chips');
 assert.ok(ops.includes("rosterPlayerLabel(r.client_id,r.client_name||'',loc||''"));
 assert.ok(ops.includes("KR.ciRow('b',b,e.loc)"));
 assert.ok(ops.includes("KR.ciRow('a',a,a.location)"));
