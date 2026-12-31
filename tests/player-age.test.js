@@ -28,8 +28,13 @@ assert.ok(PA.validateDob('2027-01-01', now));
 
 assert.match(PA.staffAgeHTML({ location: 'San Diego - Refine SD', dob: 'Jul 15, 2014' }), /Age 12/);
 assert.match(PA.staffAgeHTML({ location: 'San Diego - Refine SD', dob: '' }), /Age not on file/);
-assert.strictEqual(PA.staffAgeHTML({ location: 'Lenexa - Refine KC', dob: 'Jul 15, 2014' }), '');
+assert.match(PA.staffAgeHTML({ location: 'Lenexa - Refine KC', dob: 'Jul 15, 2014' }), /Age 12/);
+assert.match(PA.staffAgeHTML({ location: 'Lenexa - Refine KC', dob: '' }), /Age not on file/);
 assert.strictEqual(PA.coachAgeText({ location: 'San Diego - Refine SD', dob: '2014-07-15' }), 'Age ' + PA.ageYears('2014-07-15'));
+assert.strictEqual(PA.coachAgeText({ location: 'Overland Park - Refine KC', dob: 'Jul 15, 2014' }), 'Age ' + PA.ageYears('Jul 15, 2014'));
+assert.strictEqual(PA.coachAgeText({ location: 'Lenexa - Refine KC', dob: '' }), 'Age not on file');
+assert.strictEqual(PA.locationForSignup('SD'), 'San Diego - Refine SD');
+assert.strictEqual(PA.locationForSignup('KC'), '');
 
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
@@ -39,15 +44,15 @@ const down = fs.readFileSync(path.join(root, 'database/sd-player-dob.down.sql'),
 const src = fs.readFileSync(path.join(root, 'public/player-age.js'), 'utf8');
 
 assert.match(html, /player-age\.js/);
-assert.match(html, /Player date of birth|lg_first/);
 assert.match(src, /Player date of birth/);
 assert.match(src, /Kansas City/);
-assert.match(src, /d\.loc !== 'SD'/);
-assert.match(src, /Kansas City \(default\)/);
-assert.doesNotMatch(src, /Choose Kansas City or San Diego/);
+assert.match(src, /Choose Kansas City or San Diego/);
+assert.match(src, /d\.loc !== 'SD' && d\.loc !== 'KC'/);
+assert.doesNotMatch(src, /Kansas City \(default\)/);
 assert.match(coach, /PlayerAge/);
-assert.match(coach, /coachAgeText|Age /);
-assert.match(sql, /DO NOT RUN on production until approved/);
+assert.match(coach, /agePill/);
+assert.doesNotMatch(coach, /PlayerAge\.isSD/);
+assert.match(sql, /San Diego and Kansas City/);
 assert.match(sql, /p_dob text default null/);
 assert.match(sql, /Never overwrite an existing DOB/);
 assert.doesNotMatch(sql, /drop column/i);

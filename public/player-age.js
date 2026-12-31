@@ -1,11 +1,10 @@
-/* San Diego player date of birth + current age.
-   Kansas City sign-up and profiles stay unchanged.
+/* Player date of birth + current age for San Diego and Kansas City.
    clients.dob already exists (text). This file does not need a production SQL run
    for the browser to save a date of birth the signed-in family or staff can already edit. */
 (function (root) {
   'use strict';
 
-  var PENDING_KEY = 'refineos_pending_sd_player';
+  var PENDING_KEY = 'refineos_pending_player_dob';
   var SD_LOCATION = 'San Diego - Refine SD';
   var MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 
@@ -95,7 +94,7 @@
   }
 
   function staffAgeHTML(c) {
-    if (!c || !isSD(c.location)) return '';
+    if (!c) return '';
     var age = ageYears(c.dob);
     if (age == null) {
       return '<div class="sd-age sd-age-missing" data-sd-age="1"><strong>Age not on file</strong><span>Add the player date of birth so coaches can see this player\'s age.</span></div>';
@@ -106,8 +105,12 @@
   function coachAgeText(c) {
     if (!c) return '';
     var age = ageYears(c.dob);
-    if (age == null) return isSD(c.location) ? 'Age not on file' : '';
+    if (age == null) return 'Age not on file';
     return 'Age ' + age;
+  }
+
+  function locationForSignup(code) {
+    return code === 'SD' ? SD_LOCATION : '';
   }
 
   var api = {
@@ -122,6 +125,7 @@
     minDobISO: minDobISO,
     staffAgeHTML: staffAgeHTML,
     coachAgeText: coachAgeText,
+    locationForSignup: locationForSignup,
     SD_LOCATION: SD_LOCATION,
     PENDING_KEY: PENDING_KEY
   };
@@ -138,10 +142,15 @@
     try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(data || {})); } catch (e) {}
   }
   function readPending() {
-    try { return JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch (e) { return null; }
+    try {
+      return JSON.parse(sessionStorage.getItem(PENDING_KEY) || sessionStorage.getItem('refineos_pending_sd_player') || 'null');
+    } catch (e) { return null; }
   }
   function clearPending() {
-    try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
+    try {
+      sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.removeItem('refineos_pending_sd_player');
+    } catch (e) {}
   }
 
   function signupDraft() {
@@ -167,8 +176,8 @@
     syncSignupFields();
   }
 
-  function sdSignupFieldsHTML() {
-    return '<div class="field" id="lg_sd_fields" hidden>' +
+  function playerSignupFieldsHTML() {
+    return '<div class="field" id="lg_player_fields" hidden>' +
       '<label for="lg_who">Who is the player?</label>' +
       '<select id="lg_who" name="player-who">' +
         '<option value="self">I am the player</option>' +
@@ -180,21 +189,21 @@
       '</div>' +
       '<div class="field" style="margin-top:10px;margin-bottom:0"><label for="lg_dob">Player date of birth</label>' +
       '<input type="date" id="lg_dob" name="bday" autocomplete="bday" max="' + maxDobISO() + '" min="' + minDobISO() + '">' +
-      '<div class="hint">Required for San Diego. Staff and coaches use this to see the player\'s current age.</div></div>' +
+      '<div class="hint">Required. Staff and coaches use this to see the player\'s current age.</div></div>' +
     '</div>';
   }
 
   function syncSignupFields() {
     var loc = val('lg_loc');
-    var box = $('lg_sd_fields');
+    var box = $('lg_player_fields');
     if (!box) return;
-    var sd = loc === 'SD';
-    box.hidden = !sd;
-    var child = sd && val('lg_who') === 'child';
+    var on = loc === 'SD' || loc === 'KC';
+    box.hidden = !on;
+    var child = on && val('lg_who') === 'child';
     var names = $('lg_child_names');
     if (names) names.hidden = !child;
     var dob = $('lg_dob');
-    if (dob) dob.required = sd;
+    if (dob) dob.required = on;
   }
 
   function enhanceSignup() {
@@ -205,11 +214,10 @@
     var anchor = phone && phone.closest('.field');
     var html = '<div class="field"><label for="lg_loc">Home location</label>' +
       '<select id="lg_loc" name="location">' +
-        '<option value="">Kansas City (default)</option>' +
+        '<option value="">Choose location</option>' +
         '<option value="KC">Kansas City</option>' +
         '<option value="SD">San Diego</option>' +
-      '</select>' +
-      '<div class="hint">San Diego families: choose San Diego to enter the player date of birth.</div></div>' + sdSignupFieldsHTML();
+      '</select></div>' + playerSignupFieldsHTML();
     if (anchor) anchor.insertAdjacentHTML('afterend', html);
     else form.insertAdjacentHTML('afterbegin', html);
     var loc = $('lg_loc'); if (loc) loc.addEventListener('change', syncSignupFields);
@@ -220,8 +228,7 @@
   }
 
   function validateSignup(d) {
-    // Blank location keeps the current Kansas City sign-up path unchanged.
-    if (d.loc !== 'SD') return '';
+    if (d.loc !== 'SD' && d.loc !== 'KC') return 'Choose Kansas City or San Diego.';
     if (d.who === 'child' && !d.playerFirst) return 'Enter the player first name.';
     return validateDob(d.dob);
   }
@@ -239,13 +246,14 @@
 
   async function applyPending() {
     var pending = readPending();
-    if (!pending || pending.loc !== 'SD' || typeof sb === 'undefined' || !sb) return;
+    if (!pending || (pending.loc !== 'SD' && pending.loc !== 'KC') || typeof sb === 'undefined' || !sb) return;
     if (typeof CLIENT_LOGIN !== 'undefined' && !CLIENT_LOGIN && typeof state !== 'undefined' && state.view !== 'client') return;
     var me = await currentClient();
     if (!me || !me.id) return;
     if (pending.email && me.email && String(pending.email).toLowerCase() !== String(me.email).toLowerCase()) return;
     var patch = {};
-    if (!isSD(me.location)) patch.location = SD_LOCATION;
+    var wantLoc = locationForSignup(pending.loc);
+    if (wantLoc && !isSD(me.location)) patch.location = wantLoc;
     if (pending.who !== 'child' && pending.dob && !parseDob(me.dob)) patch.dob = pending.dob;
     if (Object.keys(patch).length) {
       try { await sb.from('clients').update(patch).eq('id', me.id); } catch (e) {}
@@ -265,7 +273,7 @@
             dob: pending.dob,
             email: me.email || pending.email || '',
             phone: me.phone || pending.phone || '',
-            location: SD_LOCATION,
+            location: wantLoc || me.location || '',
             client_type: 'Family Member',
             relationship: 'Child',
             parent_id: me.id,
@@ -301,7 +309,6 @@
   function enhanceStaffDobInput(c) {
     var input = $('t_dob');
     if (!input || !c) return;
-    if (!isSD(c.location) && val('t_location') !== SD_LOCATION) return;
     input.type = 'date';
     input.max = maxDobISO();
     input.min = minDobISO();
@@ -312,9 +319,9 @@
   }
 
   function missingDobBanner(players) {
-    var missing = (players || []).filter(function (p) { return p && isSD(p.location) && ageYears(p.dob) == null; });
+    var missing = (players || []).filter(function (p) { return p && ageYears(p.dob) == null; });
     if (!missing.length) return '';
-    return '<div class="sd-age-banner" id="sdDobBanner"><div><b>Add player date of birth</b><div class="hint">San Diego staff and coaches use this to see each player\'s current age.</div></div>' +
+    return '<div class="sd-age-banner" id="sdDobBanner"><div><b>Add player date of birth</b><div class="hint">Staff and coaches use this to see each player\'s current age.</div></div>' +
       missing.map(function (p) {
         return '<div class="sd-age-banner-row"><span>' + (typeof esc === 'function' ? esc((p.first_name || '') + ' ' + (p.last_name || '')) : ((p.first_name || '') + ' ' + (p.last_name || ''))) +
           '</span><input type="date" data-sd-dob-id="' + p.id + '" max="' + maxDobISO() + '" min="' + minDobISO() + '">' +
@@ -328,9 +335,6 @@
     if (!body || typeof CLIVE === 'undefined' || !CLIVE) return;
     var fam = [CLIVE];
     try { if (typeof cliveFamily === 'function') fam = await cliveFamily(); } catch (e) {}
-    var sdFam = (fam || []).filter(function (p) { return p && (isSD(p.location) || isSD(CLIVE.location)); });
-    if (!sdFam.length && !isSD(CLIVE.location)) return;
-    var profile = body.querySelector('.card .card-h');
     var cards = body.querySelectorAll('.card');
     var profileCard = null;
     cards.forEach(function (card) {
@@ -345,13 +349,12 @@
       row.className = 'info-row';
       row.setAttribute('data-sd-age-row', '1');
       row.innerHTML = '<span class="k">Age</span><span class="v">' + (age == null ? '<span class="hint">Add date of birth</span>' : ('<strong>' + age + '</strong> · born ' + formatDob(CLIVE.dob))) + '</span>';
-      var locRow = profileCard.querySelector('.info-row .k');
       var host = profileCard.querySelector('.card-b');
       if (host) host.appendChild(row);
     }
     body.querySelectorAll('[data-sd-fam-age]').forEach(function (el) { el.remove(); });
     (fam || []).forEach(function (m) {
-      if (!m || m.id === CLIVE.id || !isSD(m.location || CLIVE.location)) return;
+      if (!m || m.id === CLIVE.id) return;
       var age = ageYears(m.dob);
       var rows = body.querySelectorAll('.info-row');
       rows.forEach(function (row) {
@@ -367,7 +370,7 @@
     });
     var bannerHost = body.querySelector('#sdDobBanner');
     if (bannerHost) bannerHost.remove();
-    var html = missingDobBanner(sdFam.length ? sdFam : (isSD(CLIVE.location) ? [CLIVE] : []));
+    var html = missingDobBanner(fam && fam.length ? fam : [CLIVE]);
     if (html) body.insertAdjacentHTML('afterbegin', html);
     body.querySelectorAll('[data-sd-dob-save]').forEach(function (btn) {
       btn.onclick = async function () {
@@ -387,8 +390,6 @@
   function enhanceFamilyDob() {
     var input = $('fm_dob');
     if (!input) return;
-    var sd = typeof CLIVE !== 'undefined' && CLIVE && isSD(CLIVE.location);
-    if (!sd) return;
     input.type = 'date';
     input.max = maxDobISO();
     input.min = minDobISO();
@@ -400,9 +401,6 @@
   function enhanceClientDob() {
     var input = $('cp_dob');
     if (!input) return;
-    var locEl = $('cp_location');
-    var loc = locEl ? locEl.value : (typeof CLIVE !== 'undefined' && CLIVE && CLIVE.location);
-    if (!isSD(loc)) return;
     input.type = 'date';
     input.max = maxDobISO();
     input.min = minDobISO();
@@ -444,8 +442,7 @@
         restoreSignup(draft);
         return;
       }
-      if (draft.loc === 'SD') savePending(draft);
-      else clearPending();
+      savePending(draft);
       await origSignup();
       await applyPending();
     };
@@ -492,9 +489,8 @@
   if (typeof saveTClient === 'function') {
     var origSave = saveTClient;
     saveTClient = async function (id) {
-      var loc = val('t_location');
       var dobEl = $('t_dob');
-      if (dobEl && isSD(loc) && dobEl.value) {
+      if (dobEl && dobEl.value) {
         var err = validateDob(dobEl.value);
         if (err) { alert(err); return; }
       }
@@ -524,11 +520,8 @@
   if (typeof cliveSaveMember === 'function') {
     var origSaveMem = cliveSaveMember;
     cliveSaveMember = async function () {
-      var sd = typeof CLIVE !== 'undefined' && CLIVE && isSD(CLIVE.location);
-      if (sd) {
-        var err = validateDob(val('fm_dob'));
-        if (err) { alert(err); return; }
-      }
+      var err = validateDob(val('fm_dob'));
+      if (err) { alert(err); return; }
       return origSaveMem();
     };
     root.cliveSaveMember = cliveSaveMember;

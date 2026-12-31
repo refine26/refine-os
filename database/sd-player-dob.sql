@@ -1,11 +1,11 @@
--- San Diego player date of birth on sign-up.
--- DO NOT RUN on production until approved.
+-- Player date of birth on sign-up for San Diego and Kansas City.
+-- DO NOT RUN from this pull request. The owner will apply it.
 -- clients.dob already exists as text. This file does not add a column and does not
 -- rewrite existing WellnessLiving dates such as "Jul 15, 2014".
 --
 -- rb_ensure_my_client keeps its current name/phone fill-in, and can also fill a
--- blank dob and blank San Diego location from the sign-up form. Kansas City
--- callers can omit the new arguments.
+-- blank dob from the sign-up form. A blank location is filled only for San Diego.
+-- Kansas City stays blank-or-KC, which the app already treats as Kansas City.
 --
 -- Safe to re-run.
 
@@ -53,7 +53,7 @@ begin
           using left(trim(p_phone),40), v_id;
       end if;
     end if;
-    -- Fill blank San Diego sign-up fields only. Never overwrite an existing DOB or location.
+    -- Fill a blank date of birth for either location. Never overwrite an existing DOB or location.
     if v_dob is not null then
       update public.clients set dob = left(v_dob, 32)
        where id = v_id and coalesce(trim(dob),'') = '';

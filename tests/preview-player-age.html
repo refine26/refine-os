@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>San Diego player age preview</title>
+<title>Player age preview</title>
 <link rel="stylesheet" href="../public/coach-app.css">
 <style>
 :root{--blue:#2e7dff;--blue-d:#1e63e6;--ink:#101522;--ink-2:#5b6472;--ink-3:#8b94a3;--line:#e7eaf0;--bg:#f6f8fb;--card:#fff;--radius:12px}
@@ -21,31 +21,46 @@ body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:va
 .sd-age strong{font-size:20px;line-height:1}
 .sd-age span{font-size:12px;color:#3b4d73}
 h1{margin:0;font-size:22px}
+h2{margin:18px 0 10px;font-size:16px}
 </style>
 </head>
 <body>
-  <div class="hint muted" style="margin-bottom:10px">Fictional sample profile for preview only. No live client records.</div>
+  <div class="hint muted" style="margin-bottom:10px">Fictional sample profiles for preview only. No live client records.</div>
+
+  <h2>San Diego</h2>
   <div class="pf-head">
     <div class="avatar">AR</div>
     <div>
       <h1>Avery Rivera</h1>
       <div class="muted"><span class="pill">Prospect</span> • San Diego - Refine SD</div>
-      <div id="ageMount"></div>
+      <div id="sdAgeMount"></div>
     </div>
   </div>
-  <div class="card"><div class="card-h">Contact</div><div class="card-b">
-    <div class="info-row"><span>Email</span><span>avery.rivera.sample@example.com</span></div>
-    <div class="info-row"><span>Location</span><span>San Diego - Refine SD</span></div>
-    <div class="info-row"><span>Player date of birth</span><span>Jul 15, 2014</span></div>
-  </div></div>
   <div class="card"><div class="card-h">Coach client sheet</div><div class="card-b">
-    <div class="ca-sh-h"><span class="ca-av lg">AR</span><div><b>Avery Rivera</b><span class="pill">Prospect</span><div class="ca-age" id="coachAge"></div><small>San Diego</small></div></div>
+    <div class="ca-sh-h"><span class="ca-av lg">AR</span><div><b>Avery Rivera</b><span class="pill">Prospect</span><div class="ca-age" id="sdCoachAge"></div><small>San Diego</small></div></div>
   </div></div>
+
+  <h2>Kansas City</h2>
+  <div class="pf-head">
+    <div class="avatar">MB</div>
+    <div>
+      <h1>Morgan Blake</h1>
+      <div class="muted"><span class="pill">Prospect</span> • Lenexa - Refine KC</div>
+      <div id="kcAgeMount"></div>
+    </div>
+  </div>
+  <div class="card"><div class="card-h">Coach client sheet</div><div class="card-b">
+    <div class="ca-sh-h"><span class="ca-av lg">MB</span><div><b>Morgan Blake</b><span class="pill">Prospect</span><div class="ca-age" id="kcCoachAge"></div><small>Lenexa</small></div></div>
+  </div></div>
+
   <script src="../public/player-age.js"></script>
   <script>
-    var sample = { first_name: 'Avery', last_name: 'Rivera', location: 'San Diego - Refine SD', dob: 'Jul 15, 2014' };
-    document.getElementById('ageMount').innerHTML = PlayerAge.staffAgeHTML(sample);
-    document.getElementById('coachAge').textContent = PlayerAge.coachAgeText(sample);
+    var sd = { first_name: 'Avery', last_name: 'Rivera', location: 'San Diego - Refine SD', dob: 'Jul 15, 2014' };
+    var kc = { first_name: 'Morgan', last_name: 'Blake', location: 'Lenexa - Refine KC', dob: 'Jul 15, 2014' };
+    document.getElementById('sdAgeMount').innerHTML = PlayerAge.staffAgeHTML(sd);
+    document.getElementById('sdCoachAge').textContent = PlayerAge.coachAgeText(sd);
+    document.getElementById('kcAgeMount').innerHTML = PlayerAge.staffAgeHTML(kc);
+    document.getElementById('kcCoachAge').textContent = PlayerAge.coachAgeText(kc);
   </script>
 </body>
 </html>
