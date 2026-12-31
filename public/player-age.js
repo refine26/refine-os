@@ -171,8 +171,8 @@
     return '<div class="field" id="lg_sd_fields" hidden>' +
       '<label for="lg_who">Who is the player?</label>' +
       '<select id="lg_who" name="player-who">' +
-        '<option value="self">The player is creating this account</option>' +
-        '<option value="child">I am a parent or guardian signing up a player</option>' +
+        '<option value="self">I am the player</option>' +
+        '<option value="child">I am a parent / guardian</option>' +
       '</select>' +
       '<div id="lg_child_names" hidden style="display:flex;gap:8px;margin-top:10px">' +
         '<div class="field" style="flex:1;margin:0"><label for="lg_pfirst">Player first name</label><input type="text" id="lg_pfirst" autocomplete="off"></div>' +
@@ -416,7 +416,7 @@
     if (document.getElementById('sd-age-css')) return;
     var s = document.createElement('style');
     s.id = 'sd-age-css';
-    s.textContent = '.login-wrap{max-width:420px}.sd-age{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#eef4ff;color:#1e3a8a}.sd-age strong{font-size:20px;line-height:1}.sd-age span{font-size:12px;color:#3b4d73}.sd-age-missing{background:#fff7d6;color:#7a5200}.sd-age-missing span{color:#7a5200}.sd-age-banner{background:#fffbea;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;margin-bottom:14px}.sd-age-banner-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.sd-age-banner-row span{flex:1;min-width:120px;font-weight:600}.sd-age-banner-row input{min-height:40px}';
+    s.textContent = '.login-wrap{max-width:420px}@media(max-width:420px){.login-wrap{margin:24px 12px;padding:22px 16px}#lg_child_names{flex-direction:column!important}}.sd-age{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:#eef4ff;color:#1e3a8a}.sd-age strong{font-size:20px;line-height:1}.sd-age span{font-size:12px;color:#3b4d73}.sd-age-missing{background:#fff7d6;color:#7a5200}.sd-age-missing span{color:#7a5200}.sd-age-banner{background:#fffbea;border:1px solid #fde68a;border-radius:12px;padding:12px 14px;margin-bottom:14px}.sd-age-banner-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.sd-age-banner-row span{flex:1;min-width:120px;font-weight:600}.sd-age-banner-row input{min-height:40px}';
     document.head.appendChild(s);
   }
 
